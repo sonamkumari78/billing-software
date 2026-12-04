@@ -1,0 +1,310 @@
+const { Op } = require('sequelize');
+const {
+  sequelize, Invoice, InvoiceItem, Customer, Item, BusinessProfile, NumberSeries,
+} = require('../models');
+const { ensureDefaults } = require('./settingsController');
+const { calculateInvoice, round2 } = require('../utils/gst');
+const { clean } = require('../utils/validate');
+const { STATES } = require('../config/states');
+
+const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/; // 2026-12-04
+
+function stateName(code) {
+  return STATES.find((s) => s.code === code)?.name || '';
+}
+
+// ---------- Read + check the form. Returns { data, lines } or { error } ----------
+async function readInvoice(body, workspace) {
+  const customerId = Number(body.customerId);
+  const invoiceDate = clean(body.invoiceDate);
+  const dueDate = clean(body.dueDate);
+  const notes = clean(body.notes);
+  const rawLines = Array.isArray(body.lines) ? body.lines : [];
+
+  if (!customerId) return { error: 'Please select a customer' };
+  if (!DATE_REGEX.test(invoiceDate)) return { error: 'Invoice date is required' };
+  if (dueDate && !DATE_REGEX.test(dueDate)) return { error: 'Due date is not valid' };
+  if (dueDate && dueDate < invoiceDate) return { error: 'Due date cannot be before the invoice date' };
+  if (rawLines.length === 0) return { error: 'Add at least one item' };
+  if (rawLines.length > 100) return { error: 'Too many lines (max 100)' };
+
+  const customer = await Customer.findOne({ where: { id: customerId, workspaceId: workspace.id } });
+  if (!customer) return { error: 'Customer not found' };
+  if (!customer.stateCode) return { error: 'This customer has no state. Edit the customer first.' };
+
+  const profile = await BusinessProfile.findOne({ where: { workspaceId: workspace.id } });
+  if (!profile?.stateCode) return { error: 'Set your business state in Settings → Business profile first' };
+
+  // Check every line
+  const lines = [];
+  for (const [index, l] of rawLines.entries()) {
+    const row = index + 1;
+    const description = clean(l.description);
+    const quantity = Number(l.quantity);
+    const rate = Number(l.rate);
+    const taxRate = Number(l.taxRate || 0);
+
+    if (!description) return { error: `Line ${row}: item name is required` };
+    if (!(quantity > 0)) return { error: `Line ${row}: quantity must be more than 0` };
+    if (Number.isNaN(rate) || rate < 0) return { error: `Line ${row}: price must be 0 or more` };
+    if (Number.isNaN(taxRate) || taxRate < 0 || taxRate > 100) return { error: `Line ${row}: GST % is not valid` };
+
+    lines.push({
+      itemId: l.itemId ? Number(l.itemId) : null,
+      description: description.slice(0, 255),
+      hsnCode: clean(l.hsnCode).slice(0, 8) || null,
+      unit: clean(l.unit).slice(0, 20) || null,
+      quantity: Math.round(quantity * 1000) / 1000,
+      rate: round2(rate),
+      taxRate: round2(taxRate),
+    });
+  }
+
+  // Items used on lines must belong to THIS shop
+  const itemIds = [...new Set(lines.map((l) => l.itemId).filter(Boolean))];
+  if (itemIds.length) {
+    const found = await Item.count({ where: { id: itemIds, workspaceId: workspace.id } });
+    if (found !== itemIds.length) return { error: 'Some items were not found' };
+  }
+
+  // Same state → CGST + SGST, different state → IGST
+  const isInterState = customer.stateCode !== profile.stateCode;
+  const calc = calculateInvoice(lines, isInterState);
+
+  return {
+    data: {
+      customerId: customer.id,
+      customerName: customer.name,
+      customerGstin: customer.gstin,
+      customerAddress: [customer.address, customer.city, customer.pincode].filter(Boolean).join(', ') || null,
+      placeOfSupply: customer.stateCode,
+      isInterState,
+      invoiceDate,
+      dueDate: dueDate || null,
+      notes: notes || null,
+      ...calc.totals,
+    },
+    lines: calc.lines,
+  };
+}
+
+// ---------- Helpers ----------
+function findInvoice(req, withLines = false) {
+  return Invoice.findOne({
+    where: { id: req.params.id, workspaceId: req.workspace.id },
+    include: withLines ? [{ model: InvoiceItem, as: 'lines' }] : [],
+    order: withLines ? [[{ model: InvoiceItem, as: 'lines' }, 'id', 'ASC']] : undefined,
+  });
+}
+
+// Take the next invoice number. LOCK = if two people issue at the same moment, one waits.
+async function takeNextNumber(workspaceId, t) {
+  const series = await NumberSeries.findOne({
+    where: { workspaceId, docType: 'invoice' },
+    transaction: t,
+    lock: t.LOCK.UPDATE,
+  });
+  const number = series.prefix + String(series.nextNumber).padStart(series.padding, '0');
+  await series.update({ nextNumber: series.nextNumber + 1 }, { transaction: t });
+  return number;
+}
+
+// Re-read the invoice with a lock so a double-click can't issue it twice
+async function lockDraft(id, t) {
+  const inv = await Invoice.findOne({ where: { id }, transaction: t, lock: t.LOCK.UPDATE });
+  if (!inv || inv.status !== 'draft') {
+    const err = new Error('Only draft invoices can be changed');
+    err.status = 400;
+    throw err;
+  }
+  return inv;
+}
+
+function handleSaveError(err, res) {
+  if (err.status === 400) {
+    return res.status(400).json({ success: false, message: err.message });
+  }
+  if (err.name === 'SequelizeUniqueConstraintError') {
+    return res.status(400).json({
+      success: false,
+      message: 'This invoice number already exists. Increase "Next number" in Settings → Numbering.',
+    });
+  }
+  throw err; // anything else → error handler (500)
+}
+
+// ---------- GET /w/:slug/invoices?status=issued&q=ravi ----------
+async function listInvoices(req, res) {
+  const where = { workspaceId: req.workspace.id };
+  const status = clean(req.query.status);
+  const q = clean(req.query.q);
+
+  if (status) where.status = status;
+  if (q) {
+    where[Op.or] = [
+      { number: { [Op.like]: `%${q}%` } },
+      { customerName: { [Op.like]: `%${q}%` } },
+    ];
+  }
+
+  const invoices = await Invoice.findAll({
+    where,
+    attributes: ['id', 'number', 'status', 'customerName', 'invoiceDate', 'dueDate', 'grandTotal', 'amountPaid'],
+    order: [['id', 'DESC']],
+    limit: 500,
+  });
+  res.json({ success: true, data: invoices });
+}
+
+// ---------- GET /w/:slug/invoices/:id  (with lines + shop details for printing) ----------
+async function getInvoice(req, res) {
+  const invoice = await findInvoice(req, true);
+  if (!invoice) return res.status(404).json({ success: false, message: 'Invoice not found' });
+
+  const profile = await BusinessProfile.findOne({ where: { workspaceId: req.workspace.id } });
+  res.json({
+    success: true,
+    data: {
+      invoice,
+      business: profile ? { ...profile.toJSON(), stateName: stateName(profile.stateCode) } : null,
+      placeOfSupplyName: stateName(invoice.placeOfSupply),
+    },
+  });
+}
+
+// ---------- POST /w/:slug/invoices   body.issue = true → issue now, else draft ----------
+async function createInvoice(req, res) {
+  const body = req.body || {};
+  const result = await readInvoice(body, req.workspace);
+  if (result.error) return res.status(400).json({ success: false, message: result.error });
+
+  await ensureDefaults(req.workspace); // makes sure the number series exists
+
+  try {
+    const invoice = await sequelize.transaction(async (t) => {
+      const inv = await Invoice.create({
+        ...result.data,
+        workspaceId: req.workspace.id,
+        createdBy: req.user.id,
+        status: body.issue ? 'issued' : 'draft',
+        number: body.issue ? await takeNextNumber(req.workspace.id, t) : null,
+      }, { transaction: t });
+
+      await InvoiceItem.bulkCreate(
+        result.lines.map((l) => ({ ...l, invoiceId: inv.id })),
+        { transaction: t }
+      );
+      return inv;
+    });
+
+    res.status(201).json({
+      success: true,
+      message: body.issue ? `Invoice ${invoice.number} issued` : 'Draft saved',
+      data: invoice,
+    });
+  } catch (err) {
+    return handleSaveError(err, res);
+  }
+}
+
+// ---------- PUT /w/:slug/invoices/:id  (drafts only) ----------
+async function updateInvoice(req, res) {
+  const body = req.body || {};
+  const invoice = await findInvoice(req);
+  if (!invoice) return res.status(404).json({ success: false, message: 'Invoice not found' });
+  if (invoice.status !== 'draft') {
+    return res.status(400).json({ success: false, message: 'Only draft invoices can be edited' });
+  }
+
+  const result = await readInvoice(body, req.workspace);
+  if (result.error) return res.status(400).json({ success: false, message: result.error });
+
+  await ensureDefaults(req.workspace);
+
+  try {
+    const saved = await sequelize.transaction(async (t) => {
+      const inv = await lockDraft(invoice.id, t);
+      const changes = { ...result.data };
+      if (body.issue) {
+        changes.status = 'issued';
+        changes.number = await takeNextNumber(req.workspace.id, t);
+      }
+      await inv.update(changes, { transaction: t });
+
+      // Replace all lines
+      await InvoiceItem.destroy({ where: { invoiceId: inv.id }, transaction: t });
+      await InvoiceItem.bulkCreate(
+        result.lines.map((l) => ({ ...l, invoiceId: inv.id })),
+        { transaction: t }
+      );
+      return inv;
+    });
+
+    res.json({
+      success: true,
+      message: body.issue ? `Invoice ${saved.number} issued` : 'Draft updated',
+      data: saved,
+    });
+  } catch (err) {
+    return handleSaveError(err, res);
+  }
+}
+
+// ---------- POST /w/:slug/invoices/:id/issue  (draft → issued + number) ----------
+async function issueInvoice(req, res) {
+  const invoice = await findInvoice(req);
+  if (!invoice) return res.status(404).json({ success: false, message: 'Invoice not found' });
+
+  await ensureDefaults(req.workspace);
+
+  try {
+    const saved = await sequelize.transaction(async (t) => {
+      const inv = await lockDraft(invoice.id, t);
+      const number = await takeNextNumber(req.workspace.id, t);
+      await inv.update({ status: 'issued', number }, { transaction: t });
+      return inv;
+    });
+    res.json({ success: true, message: `Invoice ${saved.number} issued`, data: saved });
+  } catch (err) {
+    return handleSaveError(err, res);
+  }
+}
+
+// ---------- POST /w/:slug/invoices/:id/cancel ----------
+async function cancelInvoice(req, res) {
+  const invoice = await findInvoice(req);
+  if (!invoice) return res.status(404).json({ success: false, message: 'Invoice not found' });
+
+  if (invoice.status === 'draft') {
+    return res.status(400).json({ success: false, message: 'A draft can be deleted instead of cancelled' });
+  }
+  if (invoice.status === 'cancelled') {
+    return res.status(400).json({ success: false, message: 'Invoice is already cancelled' });
+  }
+  if (Number(invoice.amountPaid) > 0) {
+    return res.status(400).json({ success: false, message: 'This invoice has payments. Remove them first.' });
+  }
+
+  await invoice.update({ status: 'cancelled' });
+  res.json({ success: true, message: `Invoice ${invoice.number} cancelled`, data: invoice });
+}
+
+// ---------- DELETE /w/:slug/invoices/:id  (drafts only) ----------
+async function deleteInvoice(req, res) {
+  const invoice = await findInvoice(req);
+  if (!invoice) return res.status(404).json({ success: false, message: 'Invoice not found' });
+  if (invoice.status !== 'draft') {
+    return res.status(400).json({ success: false, message: 'Only drafts can be deleted. Cancel an issued invoice instead.' });
+  }
+
+  await sequelize.transaction(async (t) => {
+    await InvoiceItem.destroy({ where: { invoiceId: invoice.id }, transaction: t });
+    await invoice.destroy({ transaction: t });
+  });
+  res.json({ success: true, message: 'Draft deleted' });
+}
+
+module.exports = {
+  listInvoices, getInvoice, createInvoice, updateInvoice,
+  issueInvoice, cancelInvoice, deleteInvoice,
+};

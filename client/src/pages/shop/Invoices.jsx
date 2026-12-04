@@ -1,0 +1,108 @@
+import { useEffect, useState } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
+import { Plus, Search } from 'lucide-react';
+import api from '../../api/axios';
+import { useShop } from '../../context/ShopContext';
+import { inr, formatDate, invoiceStatus } from '../../utils/format';
+
+const FILTERS = [
+  { value: '', label: 'All' },
+  { value: 'draft', label: 'Draft' },
+  { value: 'issued', label: 'Unpaid' },
+  { value: 'partially_paid', label: 'Partially paid' },
+  { value: 'paid', label: 'Paid' },
+  { value: 'cancelled', label: 'Cancelled' },
+];
+
+export default function Invoices() {
+  const { slug } = useParams();
+  const navigate = useNavigate();
+  const { can } = useShop();
+
+  const [invoices, setInvoices] = useState([]);
+  const [status, setStatus] = useState('');
+  const [search, setSearch] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  // Reload when filter or search changes (search waits 300 ms)
+  useEffect(() => {
+    const timer = setTimeout(async () => {
+      setLoading(true);
+      try {
+        const res = await api.get(`/w/${slug}/invoices`, { params: { status, q: search } });
+        setInvoices(res.data.data);
+        setError('');
+      } catch (err) {
+        setError(err.response?.data?.message || 'Cannot load invoices');
+      } finally {
+        setLoading(false);
+      }
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [slug, status, search]);
+
+  return (
+    <div>
+      <div className="topbar">
+        <div style={{ display: 'block' }}>
+          <h2>Invoices</h2>
+          <p className="muted small-text">{invoices.length} invoice(s)</p>
+        </div>
+        <div>
+          <div className="search-box">
+            <Search size={16} />
+            <input placeholder="Search number or customer" value={search} onChange={(e) => setSearch(e.target.value)} />
+          </div>
+          {can('invoices', 'create') && (
+            <button onClick={() => navigate(`/w/${slug}/invoices/new`)}><Plus size={16} /> New invoice</button>
+          )}
+        </div>
+      </div>
+
+      <div className="tabs" style={{ marginTop: 0 }}>
+        {FILTERS.map((f) => (
+          <button key={f.value} className={status === f.value ? 'tab active' : 'tab'} onClick={() => setStatus(f.value)}>
+            {f.label}
+          </button>
+        ))}
+      </div>
+
+      {error && <div className="error" style={{ marginBottom: 16 }}>{error}</div>}
+
+      <table>
+        <thead>
+          <tr>
+            <th>Invoice #</th>
+            <th>Customer</th>
+            <th>Date</th>
+            <th>Due date</th>
+            <th className="right">Amount</th>
+            <th className="right">Balance</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {invoices.map((inv) => {
+            const s = invoiceStatus(inv);
+            const balance = inv.status === 'cancelled' ? 0 : Number(inv.grandTotal) - Number(inv.amountPaid);
+            return (
+              <tr key={inv.id} className="clickable-row" onClick={() => navigate(`/w/${slug}/invoices/${inv.id}`)}>
+                <td><b>{inv.number || <span className="muted">Draft</span>}</b></td>
+                <td>{inv.customerName}</td>
+                <td>{formatDate(inv.invoiceDate)}</td>
+                <td>{formatDate(inv.dueDate)}</td>
+                <td className="right">{inr(inv.grandTotal)}</td>
+                <td className="right">{inr(balance)}</td>
+                <td><span className={`badge ${s.key}`}>{s.label}</span></td>
+              </tr>
+            );
+          })}
+          {!loading && invoices.length === 0 && (
+            <tr><td colSpan={7} className="empty">No invoices here yet.</td></tr>
+          )}
+        </tbody>
+      </table>
+    </div>
+  );
+}

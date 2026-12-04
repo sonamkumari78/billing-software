@@ -1,5 +1,5 @@
 const { Op } = require('sequelize');
-const { Customer } = require('../models');
+const { Customer, Invoice } = require('../models');
 const { clean, checkContact } = require('../utils/validate');
 
 // Read + check the form. Returns { data } or { error }
@@ -74,7 +74,11 @@ async function updateCustomer(req, res) {
 // DELETE /w/:slug/customers/:id
 async function deleteCustomer(req, res) {
   const customer = await findCustomer(req);
-  if (!customer) return res.status(404).json({ success: false, message: 'Customer not found' });
+  if (!customer) return res.status(404).json({ success: false, message: 'Customer not found'});
+    const used = await Invoice.count({ where: { customerId: customer.id } });
+  if (used) {
+    return res.status(400).json({ success: false, message: `This customer has ${used} invoice(s) and cannot be deleted` });
+  }
 
   // Day 4: we will block this if the customer already has invoices
   await customer.destroy();

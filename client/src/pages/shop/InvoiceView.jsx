@@ -1,0 +1,212 @@
+import { useEffect, useState } from 'react';
+import { useParams, useNavigate, Link } from 'react-router-dom';
+import { ArrowLeft, Printer, Pencil, Send, Ban, Trash2 } from 'lucide-react';
+import api from '../../api/axios';
+import { useShop } from '../../context/ShopContext';
+import { inr, formatDate, invoiceStatus, amountInWords } from '../../utils/format';
+
+const CONFIRM = {
+  issue: 'Issue this invoice? It will get a number and can no longer be edited.',
+  cancel: 'Cancel this invoice? This cannot be undone.',
+  delete: 'Delete this draft?',
+};
+
+export default function InvoiceView() {
+  const { slug, id } = useParams();
+  const navigate = useNavigate();
+  const { can } = useShop();
+
+  const [data, setData] = useState(null); // { invoice, business, placeOfSupplyName }
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function load() {
+    try {
+      const res = await api.get(`/w/${slug}/invoices/${id}`);
+      setData(res.data.data);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Cannot load invoice');
+    }
+  }
+
+  useEffect(() => { load(); }, [slug, id]);
+
+  async function action(kind) {
+    if (!window.confirm(CONFIRM[kind])) return;
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      if (kind === 'delete') {
+        await api.delete(`/w/${slug}/invoices/${id}`);
+        navigate(`/w/${slug}/invoices`);
+        return;
+      }
+      const res = await api.post(`/w/${slug}/invoices/${id}/${kind}`); // issue or cancel
+      setMessage(res.data.message);
+      load();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Action failed');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!data) return <p className="muted">{error || 'Loading...'}</p>;
+
+  const { invoice: inv, business: biz, placeOfSupplyName } = data;
+  const status = invoiceStatus(inv);
+  const paid = Number(inv.amountPaid);
+  const balance = Number(inv.grandTotal) - paid;
+  const bizAddress = [biz?.address, biz?.city, biz?.stateName, biz?.pincode].filter(Boolean).join(', ');
+
+  return (
+    <div>
+      {/* Buttons — hidden when printing */}
+      <div className="topbar no-print">
+        <Link to={`/w/${slug}/invoices`} className="link back-link"><ArrowLeft size={16} /> Back to invoices</Link>
+        <div>
+          {inv.status === 'draft' && can('invoices', 'edit') && (
+            <button className="secondary" onClick={() => navigate(`/w/${slug}/invoices/${id}/edit`)}><Pencil size={16} /> Edit</button>
+          )}
+          {inv.status === 'draft' && can('invoices', 'create') && (
+            <button disabled={busy} onClick={() => action('issue')}><Send size={16} /> Issue</button>
+          )}
+          {inv.status === 'draft' && can('invoices', 'delete') && (
+            <button className="danger" disabled={busy} onClick={() => action('delete')}><Trash2 size={16} /> Delete</button>
+          )}
+          {['issued', 'partially_paid', 'paid'].includes(inv.status) && can('invoices', 'delete') && (
+            <button className="secondary" disabled={busy} onClick={() => action('cancel')}><Ban size={16} /> Cancel invoice</button>
+          )}
+          <button onClick={() => window.print()}><Printer size={16} /> Print / PDF</button>
+        </div>
+      </div>
+
+      {error && <div className="error no-print" style={{ marginBottom: 16 }}>{error}</div>}
+      {message && <div className="success no-print" style={{ marginBottom: 16 }}>{message}</div>}
+
+      {/* ===== The invoice paper ===== */}
+      <div className="invoice-sheet">
+        <div className="inv-head">
+          <div>
+            <h2 className="inv-biz">{biz?.legalName}</h2>
+            {bizAddress && <div className="muted">{bizAddress}</div>}
+            {biz?.gstin && <div><b>GSTIN:</b> {biz.gstin}</div>}
+            {(biz?.phone || biz?.email) && (
+              <div className="muted small-text">{[biz.phone, biz.email].filter(Boolean).join(' · ')}</div>
+            )}
+          </div>
+          <div className="inv-title">
+            <h1>{inv.status === 'draft' ? 'DRAFT' : 'TAX INVOICE'}</h1>
+            <div><b>Invoice #:</b> {inv.number || '—'}</div>
+            <div><b>Date:</b> {formatDate(inv.invoiceDate)}</div>
+            {inv.dueDate && <div><b>Due date:</b> {formatDate(inv.dueDate)}</div>}
+            <span className={`badge ${status.key} no-print`} style={{ marginTop: 8 }}>{status.label}</span>
+          </div>
+        </div>
+
+        <div className="inv-parties">
+          <div>
+            <div className="inv-label">Bill to</div>
+            <b>{inv.customerName}</b>
+            {inv.customerAddress && <div>{inv.customerAddress}</div>}
+            {inv.customerGstin && <div>GSTIN: {inv.customerGstin}</div>}
+          </div>
+          <div style={{ textAlign: 'right' }}>
+            <div className="inv-label">Place of supply</div>
+            <div>{inv.placeOfSupply} - {placeOfSupplyName}</div>
+            <div className="muted small-text">{inv.isInterState ? 'Inter-state supply (IGST)' : 'Intra-state supply (CGST + SGST)'}</div>
+          </div>
+        </div>
+
+        <table className="inv-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Item</th>
+              <th>HSN/SAC</th>
+              <th className="right">Qty</th>
+              <th className="right">Rate</th>
+              <th className="right">Taxable</th>
+              {inv.isInterState ? (
+                <th className="right">IGST</th>
+              ) : (
+                <>
+                  <th className="right">CGST</th>
+                  <th className="right">SGST</th>
+                </>
+              )}
+              <th className="right">Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            {inv.lines.map((l, i) => (
+              <tr key={l.id}>
+                <td>{i + 1}</td>
+                <td>{l.description}</td>
+                <td>{l.hsnCode || '-'}</td>
+                <td className="right">{Number(l.quantity)} {l.unit}</td>
+                <td className="right">{inr(l.rate)}</td>
+                <td className="right">{inr(l.taxableAmount)}</td>
+                {inv.isInterState ? (
+                  <td className="right">{inr(l.igst)}<div className="muted small-text">{Number(l.taxRate)}%</div></td>
+                ) : (
+                  <>
+                    <td className="right">{inr(l.cgst)}<div className="muted small-text">{Number(l.taxRate) / 2}%</div></td>
+                    <td className="right">{inr(l.sgst)}<div className="muted small-text">{Number(l.taxRate) / 2}%</div></td>
+                  </>
+                )}
+                <td className="right"><b>{inr(l.lineTotal)}</b></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        <div className="inv-foot">
+          <div className="inv-words">
+            <div className="inv-label">Amount in words</div>
+            <b>{amountInWords(inv.grandTotal)}</b>
+            {inv.notes && (
+              <>
+                <div className="inv-label" style={{ marginTop: 16 }}>Notes</div>
+                <div style={{ whiteSpace: 'pre-line' }}>{inv.notes}</div>
+              </>
+            )}
+            {biz?.invoiceTerms && (
+              <>
+                <div className="inv-label" style={{ marginTop: 16 }}>Terms &amp; conditions</div>
+                <div className="small-text" style={{ whiteSpace: 'pre-line' }}>{biz.invoiceTerms}</div>
+              </>
+            )}
+          </div>
+
+          <div className="inv-totals">
+            <div className="totals-row"><span>Taxable amount</span><span>{inr(inv.subtotal)}</span></div>
+            {inv.isInterState ? (
+              <div className="totals-row"><span>IGST</span><span>{inr(inv.igstTotal)}</span></div>
+            ) : (
+              <>
+                <div className="totals-row"><span>CGST</span><span>{inr(inv.cgstTotal)}</span></div>
+                <div className="totals-row"><span>SGST</span><span>{inr(inv.sgstTotal)}</span></div>
+              </>
+            )}
+            <div className="totals-row"><span>Round off</span><span>{inr(inv.roundOff)}</span></div>
+            <div className="totals-row grand"><span>Total</span><span>{inr(inv.grandTotal)}</span></div>
+            {paid > 0 && (
+              <>
+                <div className="totals-row"><span>Paid</span><span>{inr(paid)}</span></div>
+                <div className="totals-row"><b>Balance due</b><b>{inr(balance)}</b></div>
+              </>
+            )}
+          </div>
+        </div>
+
+        <div className="inv-sign">
+          <div>For <b>{biz?.legalName}</b></div>
+          <div className="sign-line">Authorised signatory</div>
+        </div>
+      </div>
+    </div>
+  );
+}

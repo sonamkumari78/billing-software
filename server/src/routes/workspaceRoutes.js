@@ -2,24 +2,21 @@ const router = require('express').Router({ mergeParams: true }); // mergeParams 
 const auth = require('../middleware/auth');
 const loadWorkspace = require('../middleware/loadWorkspace');
 const checkPermission = require('../middleware/checkPermission');
+
 const roles = require('../controllers/roleController');
 const users = require('../controllers/userController');
-
 const settings = require('../controllers/settingsController');
-
-
 const customers = require('../controllers/customerController');
+const items = require('../controllers/itemController');
+const invoices = require('../controllers/invoiceController');
 
 const { BusinessProfile, TaxRate } = require('../models');
 const { STATES } = require('../config/states');
 
-
-const items = require('../controllers/itemController');
-
 // Every shop API: logged in + member of this shop
 router.use(auth, loadWorkspace);
 
-// GET /w/:slug/me → my shop, my role, my permissions (for the sidebar later)
+// GET /w/:slug/me → my shop, my role, my permissions (for the sidebar)
 router.get('/me', (req, res) => {
   res.json({
     success: true,
@@ -37,13 +34,11 @@ router.post('/roles', checkPermission('roles', 'create'), roles.createRole);
 router.put('/roles/:id', checkPermission('roles', 'edit'), roles.updateRole);
 router.delete('/roles/:id', checkPermission('roles', 'delete'), roles.deleteRole);
 
-
 // Users (members of this shop)
 router.get('/users', checkPermission('users', 'view'), users.listUsers);
 router.post('/users', checkPermission('users', 'create'), users.addUser);
 router.put('/users/:memberId', checkPermission('users', 'edit'), users.updateUser);
 router.delete('/users/:memberId', checkPermission('users', 'delete'), users.removeUser);
-
 
 // Settings (business profile, tax rates, numbering)
 router.get('/settings', checkPermission('settings', 'view'), settings.getSettings);
@@ -53,22 +48,11 @@ router.put('/settings/tax-rates/:id', checkPermission('settings', 'edit'), setti
 router.delete('/settings/tax-rates/:id', checkPermission('settings', 'edit'), settings.deleteTaxRate);
 router.put('/settings/series/:id', checkPermission('settings', 'edit'), settings.updateSeries);
 
-
-
 // States list + this shop's state (any member can read it — used by forms)
 router.get('/states', async (req, res) => {
   const profile = await BusinessProfile.findOne({ where: { workspaceId: req.workspace.id } });
   res.json({ success: true, data: { states: STATES, defaultStateCode: profile?.stateCode || '' } });
 });
-
-// Customers
-router.get('/customers', checkPermission('customers', 'view'), customers.listCustomers);
-router.post('/customers', checkPermission('customers', 'create'), customers.createCustomer);
-router.put('/customers/:id', checkPermission('customers', 'edit'), customers.updateCustomer);
-router.delete('/customers/:id', checkPermission('customers', 'delete'), customers.deleteCustomer);
-
-
-
 
 // Active GST rates (any member can read — used by item and invoice forms)
 router.get('/tax-rates', async (req, res) => {
@@ -80,12 +64,25 @@ router.get('/tax-rates', async (req, res) => {
   res.json({ success: true, data: rates });
 });
 
+// Customers
+router.get('/customers', checkPermission('customers', 'view'), customers.listCustomers);
+router.post('/customers', checkPermission('customers', 'create'), customers.createCustomer);
+router.put('/customers/:id', checkPermission('customers', 'edit'), customers.updateCustomer);
+router.delete('/customers/:id', checkPermission('customers', 'delete'), customers.deleteCustomer);
+
 // Items
 router.get('/items', checkPermission('items', 'view'), items.listItems);
 router.post('/items', checkPermission('items', 'create'), items.createItem);
 router.put('/items/:id', checkPermission('items', 'edit'), items.updateItem);
 router.delete('/items/:id', checkPermission('items', 'delete'), items.deleteItem);
 
-
+// Invoices
+router.get('/invoices', checkPermission('invoices', 'view'), invoices.listInvoices);
+router.get('/invoices/:id', checkPermission('invoices', 'view'), invoices.getInvoice);
+router.post('/invoices', checkPermission('invoices', 'create'), invoices.createInvoice);
+router.put('/invoices/:id', checkPermission('invoices', 'edit'), invoices.updateInvoice);
+router.post('/invoices/:id/issue', checkPermission('invoices', 'create'), invoices.issueInvoice);
+router.post('/invoices/:id/cancel', checkPermission('invoices', 'delete'), invoices.cancelInvoice);
+router.delete('/invoices/:id', checkPermission('invoices', 'delete'), invoices.deleteInvoice);
 
 module.exports = router;

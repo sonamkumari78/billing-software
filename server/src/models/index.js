@@ -13,6 +13,9 @@ const Customer = require('./Customer');
 
 const Item = require('./Item');
 
+const Invoice = require('./Invoice');
+const InvoiceItem = require('./InvoiceItem');
+
 
 // A workspace has many roles and many members
 Workspace.hasMany(Role, { foreignKey: 'workspaceId' });
@@ -57,7 +60,27 @@ Item.belongsTo(Workspace, { foreignKey: 'workspaceId' });
 TaxRate.hasMany(Item, { foreignKey: 'taxRateId' });
 Item.belongsTo(TaxRate, { foreignKey: 'taxRateId' });
 
+
+
+
+// Invoices
+Workspace.hasMany(Invoice, { foreignKey: 'workspaceId' });
+Invoice.belongsTo(Workspace, { foreignKey: 'workspaceId' });
+
+Customer.hasMany(Invoice, { foreignKey: 'customerId' });
+Invoice.belongsTo(Customer, { foreignKey: 'customerId' });
+
+// invoice.lines = its rows. Deleting an invoice deletes its rows.
+Invoice.hasMany(InvoiceItem, { foreignKey: 'invoiceId', as: 'lines', onDelete: 'CASCADE' });
+InvoiceItem.belongsTo(Invoice, { foreignKey: 'invoiceId' });
+
+Item.hasMany(InvoiceItem, { foreignKey: 'itemId' });
+InvoiceItem.belongsTo(Item, { foreignKey: 'itemId' });
+
+
+
 module.exports = {
   sequelize, User, Workspace, Role, WorkspaceMember, PasswordOtp,
   BusinessProfile, TaxRate, NumberSeries, Customer, Item,
+  Invoice, InvoiceItem,
 };

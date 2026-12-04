@@ -20,6 +20,11 @@ import Customers from './pages/shop/Customers';
 import Items from './pages/shop/Items';
 
 
+import Invoices from './pages/shop/Invoices';
+import InvoiceForm from './pages/shop/InvoiceForm';
+import InvoiceView from './pages/shop/InvoiceView';
+
+
 export default function App() {
   return (
     <Routes>
@@ -43,6 +48,10 @@ export default function App() {
         <Route path="customers" element={<Customers />} />
         <Route path="settings" element={<Settings />} />
         <Route path="items" element={<Items />} />
+        <Route path="invoices" element={<Invoices />} />
+        <Route path="invoices/new" element={<InvoiceForm />} />
+        <Route path="invoices/:id" element={<InvoiceView />} />
+        <Route path="invoices/:id/edit" element={<InvoiceForm />} />
       </Route>
 
       <Route path="*" element={<Navigate to="/login" replace />} />
