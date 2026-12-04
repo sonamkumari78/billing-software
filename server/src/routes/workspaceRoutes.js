@@ -7,6 +7,15 @@ const users = require('../controllers/userController');
 
 const settings = require('../controllers/settingsController');
 
+
+const customers = require('../controllers/customerController');
+
+const { BusinessProfile, TaxRate } = require('../models');
+const { STATES } = require('../config/states');
+
+
+const items = require('../controllers/itemController');
+
 // Every shop API: logged in + member of this shop
 router.use(auth, loadWorkspace);
 
@@ -43,5 +52,40 @@ router.post('/settings/tax-rates', checkPermission('settings', 'edit'), settings
 router.put('/settings/tax-rates/:id', checkPermission('settings', 'edit'), settings.updateTaxRate);
 router.delete('/settings/tax-rates/:id', checkPermission('settings', 'edit'), settings.deleteTaxRate);
 router.put('/settings/series/:id', checkPermission('settings', 'edit'), settings.updateSeries);
+
+
+
+// States list + this shop's state (any member can read it — used by forms)
+router.get('/states', async (req, res) => {
+  const profile = await BusinessProfile.findOne({ where: { workspaceId: req.workspace.id } });
+  res.json({ success: true, data: { states: STATES, defaultStateCode: profile?.stateCode || '' } });
+});
+
+// Customers
+router.get('/customers', checkPermission('customers', 'view'), customers.listCustomers);
+router.post('/customers', checkPermission('customers', 'create'), customers.createCustomer);
+router.put('/customers/:id', checkPermission('customers', 'edit'), customers.updateCustomer);
+router.delete('/customers/:id', checkPermission('customers', 'delete'), customers.deleteCustomer);
+
+
+
+
+// Active GST rates (any member can read — used by item and invoice forms)
+router.get('/tax-rates', async (req, res) => {
+  await settings.ensureDefaults(req.workspace); // creates GST 0/5/12/18/28% the first time
+  const rates = await TaxRate.findAll({
+    where: { workspaceId: req.workspace.id, isActive: true },
+    order: [['rate', 'ASC']],
+  });
+  res.json({ success: true, data: rates });
+});
+
+// Items
+router.get('/items', checkPermission('items', 'view'), items.listItems);
+router.post('/items', checkPermission('items', 'create'), items.createItem);
+router.put('/items/:id', checkPermission('items', 'edit'), items.updateItem);
+router.delete('/items/:id', checkPermission('items', 'delete'), items.deleteItem);
+
+
 
 module.exports = router;

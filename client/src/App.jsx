@@ -14,6 +14,12 @@ import ForgotPassword from './pages/ForgotPassword';
 import Settings from './pages/shop/Settings';
 
 
+import Customers from './pages/shop/Customers';
+
+
+import Items from './pages/shop/Items';
+
+
 export default function App() {
   return (
     <Routes>
@@ -34,7 +40,9 @@ export default function App() {
         <Route path="roles" element={<Roles />} />
         <Route path="*" element={<ComingSoon />} />
         <Route path="users" element={<Users />} />
+        <Route path="customers" element={<Customers />} />
         <Route path="settings" element={<Settings />} />
+        <Route path="items" element={<Items />} />
       </Route>
 
       <Route path="*" element={<Navigate to="/login" replace />} />

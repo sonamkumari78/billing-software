@@ -179,4 +179,5 @@ module.exports = {
   getSettings, updateProfile,
   createTaxRate, updateTaxRate, deleteTaxRate,
   updateSeries,
+  ensureDefaults,
 };

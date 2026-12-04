@@ -9,6 +9,11 @@ const BusinessProfile = require('./BusinessProfile');
 const TaxRate = require('./TaxRate');
 const NumberSeries = require('./NumberSeries');
 
+const Customer = require('./Customer');
+
+const Item = require('./Item');
+
+
 // A workspace has many roles and many members
 Workspace.hasMany(Role, { foreignKey: 'workspaceId' });
 Role.belongsTo(Workspace, { foreignKey: 'workspaceId' });
@@ -41,7 +46,18 @@ Workspace.hasMany(NumberSeries, { foreignKey: 'workspaceId' });
 NumberSeries.belongsTo(Workspace, { foreignKey: 'workspaceId' });
 
 
+Workspace.hasMany(Customer, { foreignKey: 'workspaceId' });
+Customer.belongsTo(Workspace, { foreignKey: 'workspaceId' });
+
+
+Workspace.hasMany(Item, { foreignKey: 'workspaceId' });
+Item.belongsTo(Workspace, { foreignKey: 'workspaceId' });
+
+// Each item has one GST rate (if the rate is deleted → item's taxRateId becomes NULL)
+TaxRate.hasMany(Item, { foreignKey: 'taxRateId' });
+Item.belongsTo(TaxRate, { foreignKey: 'taxRateId' });
+
 module.exports = {
   sequelize, User, Workspace, Role, WorkspaceMember, PasswordOtp,
-  BusinessProfile, TaxRate, NumberSeries,
+  BusinessProfile, TaxRate, NumberSeries, Customer, Item,
 };
