@@ -1,0 +1,319 @@
+{
+  "info": {
+    "name": "Billing Software API",
+    "description": "Billing software backend. Run folders in order. Set the variables on the collection's Variables tab first.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+  "event": [
+    { "listen": "prerequest", "script": { "type": "text/javascript", "exec": ["pm.collectionVariables.set('rand', Date.now());"] } }
+  ],
+  "variable": [
+    { "key": "superEmail", "value": "YOUR_SUPER_ADMIN_EMAIL" },
+    { "key": "superPassword", "value": "YOUR_SUPER_ADMIN_PASSWORD" },
+    { "key": "adminEmail", "value": "YOUR_DERMA_ADMIN_EMAIL" },
+    { "key": "adminPassword", "value": "YOUR_DERMA_ADMIN_PASSWORD" },
+    { "key": "token", "value": "" },
+    { "key": "superToken", "value": "" },
+    { "key": "rand", "value": "" },
+    { "key": "roleId", "value": "" },
+    { "key": "taxRateId", "value": "" },
+    { "key": "customerId", "value": "" },
+    { "key": "itemId", "value": "" },
+    { "key": "invoiceId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Auth",
+      "item": [
+        {
+          "name": "Health",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Server is running (200)', () => pm.response.to.have.status(200));"] } }],
+          "request": { "auth": { "type": "noauth" }, "method": "GET", "header": [], "url": "http://localhost:5000/api/v1/health" }
+        },
+        {
+          "name": "Login Super Admin",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+            "const j = pm.response.json();",
+            "pm.test('User is Super Admin', () => pm.expect(j.user.isSuperAdmin).to.be.true);",
+            "pm.collectionVariables.set('superToken', j.token);"
+          ] } }],
+          "request": { "auth": { "type": "noauth" }, "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"email\": \"{{superEmail}}\", \"password\": \"{{superPassword}}\" }" },
+            "url": "http://localhost:5000/api/v1/auth/login" }
+        },
+        {
+          "name": "Login As Derma",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+            "const j = pm.response.json();",
+            "pm.test('Got a token', () => pm.expect(j.token).to.be.a('string'));",
+            "pm.collectionVariables.set('token', j.token);"
+          ] } }],
+          "request": { "auth": { "type": "noauth" }, "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"email\": \"{{adminEmail}}\", \"password\": \"{{adminPassword}}\" }" },
+            "url": "http://localhost:5000/api/v1/auth/login" }
+        },
+        {
+          "name": "Wrong password",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Rejected with 401', () => pm.response.to.have.status(401));",
+            "pm.test('No token given', () => pm.expect(pm.response.json().token).to.be.undefined);"
+          ] } }],
+          "request": { "auth": { "type": "noauth" }, "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"email\": \"{{adminEmail}}\", \"password\": \"wrong-password-123\" }" },
+            "url": "http://localhost:5000/api/v1/auth/login" }
+        },
+        {
+          "name": "My profile",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"] } }],
+          "request": { "method": "GET", "header": [], "url": "http://localhost:5000/api/v1/auth/me" }
+        }
+      ]
+    },
+    {
+      "name": "2. Super Admin",
+      "item": [
+        {
+          "name": "List workspaces",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+            "pm.test('Has workspaces', () => pm.expect(pm.response.json().data.length).to.be.above(0));"
+          ] } }],
+          "request": { "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{superToken}}", "type": "string" }] },
+            "method": "GET", "header": [], "url": "http://localhost:5000/api/v1/platform/workspaces" }
+        },
+        {
+          "name": "Create workspace",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Created (201)', () => pm.response.to.have.status(201));"] } }],
+          "request": { "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{superToken}}", "type": "string" }] },
+            "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"name\": \"Postman Test Shop {{rand}}\", \"adminName\": \"Test Admin\", \"adminEmail\": \"admin{{rand}}@example.com\", \"adminPassword\": \"Test@12345\" }" },
+            "url": "http://localhost:5000/api/v1/platform/workspaces" }
+        },
+        {
+          "name": "Shop admin blocked from Super Admin API",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Blocked with 403', () => pm.response.to.have.status(403));"] } }],
+          "request": { "method": "GET", "header": [], "url": "http://localhost:5000/api/v1/platform/workspaces" }
+        }
+      ]
+    },
+    {
+      "name": "3. Roles and Users",
+      "item": [
+        {
+          "name": "My shop and permissions",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+            "pm.test('Has role', () => pm.expect(pm.response.json().data.role.name).to.be.a('string'));"
+          ] } }],
+          "request": { "method": "GET", "header": [], "url": "http://localhost:5000/api/v1/w/derma/me" }
+        },
+        {
+          "name": "List roles",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+            "pm.test('Has roles', () => pm.expect(pm.response.json().data.length).to.be.above(0));"
+          ] } }],
+          "request": { "method": "GET", "header": [], "url": "http://localhost:5000/api/v1/w/derma/roles" }
+        },
+        {
+          "name": "Create role",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Created (201)', () => pm.response.to.have.status(201));",
+            "pm.collectionVariables.set('roleId', pm.response.json().data.id);"
+          ] } }],
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"name\": \"Accountant {{rand}}\", \"permissions\": { \"dashboard\": [\"view\"], \"invoices\": [\"view\"], \"payments\": [\"view\", \"create\"] } }" },
+            "url": "http://localhost:5000/api/v1/w/derma/roles" }
+        },
+        {
+          "name": "Add user",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Created (201)', () => pm.response.to.have.status(201));"] } }],
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"name\": \"Postman Staff\", \"email\": \"staff{{rand}}@example.com\", \"password\": \"Staff@12345\", \"roleId\": {{roleId}} }" },
+            "url": "http://localhost:5000/api/v1/w/derma/users" }
+        }
+      ]
+    },
+    {
+      "name": "4. Settings",
+      "item": [
+        {
+          "name": "Get settings",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"] } }],
+          "request": { "method": "GET", "header": [], "url": "http://localhost:5000/api/v1/w/derma/settings" }
+        },
+        {
+          "name": "Wrong GSTIN rejected",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Rejected with 400', () => pm.response.to.have.status(400));"] } }],
+          "request": { "method": "PUT", "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"legalName\": \"Test\", \"gstin\": \"12345\", \"stateCode\": \"27\" }" },
+            "url": "http://localhost:5000/api/v1/w/derma/settings/profile" }
+        },
+        {
+          "name": "Get GST rates",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+            "const rates = pm.response.json().data;",
+            "const gst18 = rates.find((r) => Number(r.rate) === 18);",
+            "pm.test('GST 18% exists', () => pm.expect(gst18).to.exist);",
+            "pm.collectionVariables.set('taxRateId', gst18.id);"
+          ] } }],
+          "request": { "method": "GET", "header": [], "url": "http://localhost:5000/api/v1/w/derma/tax-rates" }
+        }
+      ]
+    },
+    {
+      "name": "5. Customers and Items",
+      "item": [
+        {
+          "name": "Create customer",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Created (201)', () => pm.response.to.have.status(201));",
+            "pm.collectionVariables.set('customerId', pm.response.json().data.id);"
+          ] } }],
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"name\": \"Postman Test Customer\", \"phone\": \"9876543210\", \"city\": \"Pune\", \"stateCode\": \"27\", \"pincode\": \"411004\" }" },
+            "url": "http://localhost:5000/api/v1/w/derma/customers" }
+        },
+        {
+          "name": "Customer without state rejected",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Rejected with 400', () => pm.response.to.have.status(400));"] } }],
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"name\": \"No State\" }" },
+            "url": "http://localhost:5000/api/v1/w/derma/customers" }
+        },
+        {
+          "name": "List customers",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"] } }],
+          "request": { "method": "GET", "header": [], "url": "http://localhost:5000/api/v1/w/derma/customers" }
+        },
+        {
+          "name": "Create item",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Created (201)', () => pm.response.to.have.status(201));",
+            "pm.collectionVariables.set('itemId', pm.response.json().data.id);"
+          ] } }],
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"name\": \"Postman Test Item\", \"type\": \"goods\", \"hsnCode\": \"3304\", \"unit\": \"pcs\", \"salePrice\": 100, \"taxRateId\": {{taxRateId}} }" },
+            "url": "http://localhost:5000/api/v1/w/derma/items" }
+        },
+        {
+          "name": "List items",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"] } }],
+          "request": { "method": "GET", "header": [], "url": "http://localhost:5000/api/v1/w/derma/items" }
+        }
+      ]
+    },
+    {
+      "name": "6. Invoices",
+      "item": [
+        {
+          "name": "Create and issue invoice",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Created (201)', () => pm.response.to.have.status(201));",
+            "const inv = pm.response.json().data;",
+            "pm.test('Has invoice number', () => pm.expect(inv.number).to.be.a('string'));",
+            "pm.test('GST correct: 2 x 100 + 18% = 236', () => pm.expect(Number(inv.grandTotal)).to.eql(236));",
+            "pm.collectionVariables.set('invoiceId', inv.id);"
+          ] } }],
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"customerId\": {{customerId}}, \"invoiceDate\": \"2026-12-04\", \"dueDate\": \"2026-12-19\", \"issue\": true, \"lines\": [ { \"itemId\": {{itemId}}, \"description\": \"Postman Test Item\", \"hsnCode\": \"3304\", \"unit\": \"pcs\", \"quantity\": 2, \"rate\": 100, \"taxRate\": 18 } ] }" },
+            "url": "http://localhost:5000/api/v1/w/derma/invoices" }
+        },
+        {
+          "name": "Invoice without items rejected",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Rejected with 400', () => pm.response.to.have.status(400));"] } }],
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"customerId\": {{customerId}}, \"invoiceDate\": \"2026-12-04\", \"lines\": [] }" },
+            "url": "http://localhost:5000/api/v1/w/derma/invoices" }
+        },
+        {
+          "name": "Get invoice",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+            "pm.test('Has lines', () => pm.expect(pm.response.json().data.invoice.lines.length).to.be.above(0));"
+          ] } }],
+          "request": { "method": "GET", "header": [], "url": "http://localhost:5000/api/v1/w/derma/invoices/{{invoiceId}}" }
+        },
+        {
+          "name": "List invoices",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"] } }],
+          "request": { "method": "GET", "header": [], "url": "http://localhost:5000/api/v1/w/derma/invoices" }
+        }
+      ]
+    },
+    {
+      "name": "7. Payments",
+      "item": [
+        {
+          "name": "Part payment 100",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Created (201)', () => pm.response.to.have.status(201));"] } }],
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"invoiceId\": {{invoiceId}}, \"amount\": 100, \"paymentDate\": \"2026-12-04\", \"mode\": \"upi\", \"reference\": \"UPI-001\" }" },
+            "url": "http://localhost:5000/api/v1/w/derma/payments" }
+        },
+        {
+          "name": "Overpay blocked",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Rejected with 400', () => pm.response.to.have.status(400));"] } }],
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"invoiceId\": {{invoiceId}}, \"amount\": 9999, \"paymentDate\": \"2026-12-04\", \"mode\": \"cash\" }" },
+            "url": "http://localhost:5000/api/v1/w/derma/payments" }
+        },
+        {
+          "name": "Pay the rest 136",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Created (201)', () => pm.response.to.have.status(201));"] } }],
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"invoiceId\": {{invoiceId}}, \"amount\": 136, \"paymentDate\": \"2026-12-04\", \"mode\": \"cash\" }" },
+            "url": "http://localhost:5000/api/v1/w/derma/payments" }
+        },
+        {
+          "name": "Invoice is now paid",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "const d = pm.response.json().data;",
+            "pm.test('Status is paid', () => pm.expect(d.invoice.status).to.eql('paid'));",
+            "pm.test('2 payments listed', () => pm.expect(d.payments.length).to.eql(2));"
+          ] } }],
+          "request": { "method": "GET", "header": [], "url": "http://localhost:5000/api/v1/w/derma/invoices/{{invoiceId}}" }
+        },
+        {
+          "name": "List payments",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"] } }],
+          "request": { "method": "GET", "header": [], "url": "http://localhost:5000/api/v1/w/derma/payments" }
+        }
+      ]
+    },
+    {
+      "name": "8. Dashboard",
+      "item": [
+        {
+          "name": "Dashboard",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "const d = pm.response.json().data;",
+            "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+            "pm.test('Has all numbers', () => ['salesMonth', 'receivedMonth', 'outstanding', 'overdue'].forEach((k) => pm.expect(d[k]).to.be.a('number')));",
+            "pm.test('Outstanding is never negative', () => pm.expect(d.outstanding).to.be.at.least(0));"
+          ] } }],
+          "request": { "method": "GET", "header": [], "url": "http://localhost:5000/api/v1/w/derma/dashboard" }
+        }
+      ]
+    },
+    {
+      "name": "9. Security",
+      "item": [
+        {
+          "name": "Dashboard without login blocked",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Blocked with 401', () => pm.response.to.have.status(401));"] } }],
+          "request": { "auth": { "type": "noauth" }, "method": "GET", "header": [], "url": "http://localhost:5000/api/v1/w/derma/dashboard" }
+        },
+        {
+          "name": "Other shop data blocked",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Blocked (403 or 404)', () => pm.expect([403, 404]).to.include(pm.response.code));"] } }],
+          "request": { "method": "GET", "header": [], "url": "http://localhost:5000/api/v1/w/hp-store/customers" }
+        }
+      ]
+    }
+  ]
+}

@@ -8,6 +8,8 @@ router.use(auth, isSuperAdmin);
 
 router.get('/workspaces', c.listWorkspaces);
 router.post('/workspaces', c.createWorkspace);
+router.put('/workspaces/:id', c.updateWorkspace);
 router.patch('/workspaces/:id/status', c.updateWorkspaceStatus);
+router.delete('/workspaces/:id', c.deleteWorkspace);
 
 module.exports = router;

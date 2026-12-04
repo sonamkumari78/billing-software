@@ -1,16 +1,26 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import api from '../../api/axios';
+import ThemeFields from '../../components/ThemeFields';
+import { DEFAULT_THEME } from '../../utils/theme';
 
 export default function CreateWorkspace() {
   const navigate = useNavigate();
-  const [form, setForm] = useState({ name: '', adminName: '', adminEmail: '', adminPassword: '' });
+  const [form, setForm] = useState({
+    name: '', adminName: '', adminEmail: '', adminPassword: '',
+    theme: { ...DEFAULT_THEME },
+  });
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
   // One function for all inputs: uses the input's "name"
   function handleChange(e) {
     setForm({ ...form, [e.target.name]: e.target.value });
+  }
+
+  // Change some theme fields (safe to call many times in a row)
+  function changeTheme(partial) {
+    setForm((f) => ({ ...f, theme: { ...f.theme, ...partial } }));
   }
 
   async function handleSubmit(e) {
@@ -52,7 +62,12 @@ export default function CreateWorkspace() {
         <input type="password" name="adminPassword" value={form.adminPassword} onChange={handleChange} minLength={8} />
         <p className="muted small-text">Leave empty if this email already has an account.</p>
 
-        <button type="submit" disabled={saving}>{saving ? 'Creating...' : 'Create Workspace'}</button>
+        <h3 style={{ marginTop: 16 }}>Look and feel (client's brand)</h3>
+        <ThemeFields theme={form.theme} onChange={changeTheme} />
+
+        <button type="submit" disabled={saving} style={{ marginTop: 16 }}>
+          {saving ? 'Creating...' : 'Create Workspace'}
+        </button>
       </form>
     </div>
   );

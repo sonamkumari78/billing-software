@@ -341,3 +341,43 @@ input:disabled, select:disabled, textarea:disabled { background: #f1f5f9; color:
 .card-title { font-size: 15px; margin: 0 0 12px; }
 .dash-lists .card { padding: 18px; }
 .dash-lists table { font-size: 14px; }
+
+
+/* ---------- Theme: every workspace sets these from the Super Admin screen ---------- */
+body { font-family: var(--font-family, 'Inter', system-ui, 'Segoe UI', sans-serif); font-size: var(--font-size, 14px); }
+textarea, button { font-family: inherit; }
+input, select, textarea, button, .nav-item, .role-item { border-radius: var(--radius, 8px); }
+.card, table, .stat-card, .invoice-sheet, .modal { border-radius: var(--radius-lg, 12px); }
+button { color: var(--on-primary, #fff); }
+button.danger { color: #fff; }
+input:focus, select:focus, textarea:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 20%, transparent); }
+
+/* Sidebar text adapts to a light or a dark sidebar */
+.sidebar { color: var(--sidebar-text, #cbd5e1); }
+.sidebar-head h3, .user-box .name { color: var(--sidebar-strong, #fff); }
+.nav-section { color: var(--sidebar-muted, #64748b); }
+.user-box .role { color: var(--sidebar-muted, #94a3b8); }
+.nav-item { color: var(--sidebar-text, #cbd5e1); }
+.nav-item:hover { background: var(--sidebar-hover, rgba(255, 255, 255, 0.06)); color: var(--sidebar-strong, #fff); }
+.nav-item.active, .logo-mark { background: var(--primary); color: var(--on-primary, #fff); }
+.sidebar-foot { border-top-color: var(--sidebar-border, rgba(255, 255, 255, 0.08)); }
+.sidebar .link { color: var(--sidebar-text, #a5b4fc); }
+.sidebar button.secondary { color: var(--sidebar-text, #cbd5e1); border-color: var(--sidebar-border, #334155); }
+.sidebar button.secondary:hover:not(:disabled) { background: var(--sidebar-hover, rgba(255, 255, 255, 0.06)); }
+.logo-img { height: 36px; max-width: 150px; object-fit: contain; }
+
+/* Theme editor (Super Admin) */
+.color-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.color-row input[type='color'] { width: 48px; height: 40px; padding: 2px; cursor: pointer; }
+.color-row input[type='text'] { max-width: 130px; }
+.swatches { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0 14px; }
+.swatch { width: 30px; height: 30px; padding: 0; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px var(--border); }
+.color-dot { display: inline-block; width: 18px; height: 18px; border-radius: 50%; margin-right: 6px; border: 1px solid var(--border); vertical-align: middle; }
+.brand-preview { display: flex; height: 150px; max-width: 420px; border: 1px solid var(--border); overflow: hidden; margin-bottom: 4px; }
+.bp-side { width: 120px; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+.bp-logo { width: 28px; height: 28px; display: grid; place-items: center; font-weight: 700; }
+.bp-item { padding: 6px 8px; font-size: 0.85em; }
+.bp-main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
+.bp-card { background: #fff; border: 1px solid var(--border); padding: 10px 14px; font-size: 0.85em; text-align: center; }
+.dash-lists td:first-child, .dash-lists td:last-child { white-space: nowrap; }
+.sidebar nav { scrollbar-width: thin; scrollbar-color: var(--sidebar-border, #334155) transparent; }

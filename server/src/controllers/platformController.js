@@ -1,5 +1,9 @@
 const bcrypt = require('bcryptjs');
-const { sequelize, User, Workspace, Role, WorkspaceMember } = require('../models');
+const {
+  sequelize, User, Workspace, Role, WorkspaceMember,
+  BusinessProfile, TaxRate, NumberSeries, Customer, Item, Invoice, InvoiceItem, Payment,
+} = require('../models');
+const { getTheme, readTheme } = require('../config/theme');
 
 // "Sharma Electronics" -> "sharma-electronics"
 function makeSlug(text) {
@@ -8,12 +12,15 @@ function makeSlug(text) {
 
 // POST /api/v1/platform/workspaces
 async function createWorkspace(req, res) {
-  const { name, adminName, adminEmail, adminPassword } = req.body;
+  const body = req.body || {};
+  const { name, adminName, adminEmail, adminPassword } = body;
 
   // 1. CHECK input
   if (!name || !adminName || !adminEmail) {
     return res.status(400).json({ success: false, message: 'name, adminName and adminEmail are required' });
   }
+  const result = readTheme(body.theme, null);
+  if (result.error) return res.status(400).json({ success: false, message: result.error });
 
   // 2. Make a unique slug (sharma-electronics, sharma-electronics-2 ...)
   const base = makeSlug(name);
@@ -28,7 +35,7 @@ async function createWorkspace(req, res) {
   try {
     // 3a. Create the workspace
     const workspace = await Workspace.create(
-      { name, slug, createdBy: req.user.id },
+      { name, slug, createdBy: req.user.id, theme: result.theme },
       { transaction: t }
     );
 
@@ -85,15 +92,35 @@ async function listWorkspaces(req, res) {
       name: w.name,
       slug: w.slug,
       status: w.status,
+      theme: getTheme(w.theme),
       memberCount: w.WorkspaceMembers.length,
       createdAt: w.createdAt,
     })),
   });
 }
 
+// PUT /api/v1/platform/workspaces/:id   body: { name, theme: { brandColor, fontFamily ... } }
+async function updateWorkspace(req, res) {
+  const workspace = await Workspace.findByPk(req.params.id);
+  if (!workspace) {
+    return res.status(404).json({ success: false, message: 'Workspace not found' });
+  }
+
+  const body = req.body || {};
+  const name = String(body.name || '').trim();
+  if (!name) return res.status(400).json({ success: false, message: 'Business name is required' });
+
+  const result = readTheme(body.theme, workspace.theme);
+  if (result.error) return res.status(400).json({ success: false, message: result.error });
+
+  // The slug (URL name) never changes, so old links keep working
+  await workspace.update({ name, theme: result.theme });
+  res.json({ success: true, message: 'Workspace updated', data: workspace });
+}
+
 // PATCH /api/v1/platform/workspaces/:id/status
 async function updateWorkspaceStatus(req, res) {
-  const { status } = req.body;
+  const { status } = req.body || {};
   if (!['active', 'suspended'].includes(status)) {
     return res.status(400).json({ success: false, message: 'status must be active or suspended' });
   }
@@ -108,4 +135,41 @@ async function updateWorkspaceStatus(req, res) {
   res.json({ success: true, message: `Workspace ${status}`, data: workspace });
 }
 
-module.exports = { createWorkspace, listWorkspaces, updateWorkspaceStatus };
+// DELETE /api/v1/platform/workspaces/:id   body: { confirmSlug: "derma" }
+// Deletes the workspace AND all its data (customers, invoices, payments ...). Cannot be undone.
+async function deleteWorkspace(req, res) {
+  const workspace = await Workspace.findByPk(req.params.id);
+  if (!workspace) {
+    return res.status(404).json({ success: false, message: 'Workspace not found' });
+  }
+
+  // Safety: the caller must type the URL name to confirm
+  const { confirmSlug } = req.body || {};
+  if (confirmSlug !== workspace.slug) {
+    return res.status(400).json({ success: false, message: `Type "${workspace.slug}" to confirm deleting` });
+  }
+
+  const workspaceId = workspace.id;
+
+  // Delete children first, then parents (the database requires this order)
+  await sequelize.transaction(async (t) => {
+    const invoices = await Invoice.findAll({ where: { workspaceId }, attributes: ['id'], transaction: t });
+    const invoiceIds = invoices.map((i) => i.id);
+
+    await Payment.destroy({ where: { workspaceId }, transaction: t });
+    if (invoiceIds.length) await InvoiceItem.destroy({ where: { invoiceId: invoiceIds }, transaction: t });
+    await Invoice.destroy({ where: { workspaceId }, transaction: t });
+    await Item.destroy({ where: { workspaceId }, transaction: t });
+    await Customer.destroy({ where: { workspaceId }, transaction: t });
+    await TaxRate.destroy({ where: { workspaceId }, transaction: t });
+    await NumberSeries.destroy({ where: { workspaceId }, transaction: t });
+    await BusinessProfile.destroy({ where: { workspaceId }, transaction: t });
+    await WorkspaceMember.destroy({ where: { workspaceId }, transaction: t });
+    await Role.destroy({ where: { workspaceId }, transaction: t });
+    await workspace.destroy({ transaction: t });
+  });
+
+  res.json({ success: true, message: `Workspace "${workspace.name}" deleted` });
+}
+
+module.exports = { createWorkspace, listWorkspaces, updateWorkspace, updateWorkspaceStatus, deleteWorkspace };

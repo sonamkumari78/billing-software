@@ -9,23 +9,33 @@ const settings = require('../controllers/settingsController');
 const customers = require('../controllers/customerController');
 const items = require('../controllers/itemController');
 const invoices = require('../controllers/invoiceController');
-
-const { BusinessProfile, TaxRate } = require('../models');
-const { STATES } = require('../config/states');
 const payments = require('../controllers/paymentController');
 const dashboard = require('../controllers/dashboardController');
 
+const { BusinessProfile, TaxRate } = require('../models');
+const { STATES } = require('../config/states');
+const { getTheme } = require('../config/theme');
 
 // Every shop API: logged in + member of this shop
 router.use(auth, loadWorkspace);
 
-// GET /w/:slug/me → my shop, my role, my permissions (for the sidebar)
+// GET /w/:slug/me → my shop (with its look), my role, my permissions (for the sidebar)
 router.get('/me', (req, res) => {
   res.json({
     success: true,
     data: {
-      workspace: { id: req.workspace.id, name: req.workspace.name, slug: req.workspace.slug },
-      role: { id: req.role.id, name: req.role.name, isAdmin: req.role.isAdmin, permissions: req.role.permissions },
+      workspace: {
+        id: req.workspace.id,
+        name: req.workspace.name,
+        slug: req.workspace.slug,
+        theme: getTheme(req.workspace.theme),
+      },
+      role: {
+        id: req.role.id,
+        name: req.role.name,
+        isAdmin: req.role.isAdmin,
+        permissions: req.role.permissions,
+      },
     },
   });
 });
@@ -79,6 +89,10 @@ router.post('/items', checkPermission('items', 'create'), items.createItem);
 router.put('/items/:id', checkPermission('items', 'edit'), items.updateItem);
 router.delete('/items/:id', checkPermission('items', 'delete'), items.deleteItem);
 
+
+
+
+
 // Invoices
 router.get('/invoices', checkPermission('invoices', 'view'), invoices.listInvoices);
 router.get('/invoices/:id', checkPermission('invoices', 'view'), invoices.getInvoice);
@@ -88,13 +102,12 @@ router.post('/invoices/:id/issue', checkPermission('invoices', 'create'), invoic
 router.post('/invoices/:id/cancel', checkPermission('invoices', 'delete'), invoices.cancelInvoice);
 router.delete('/invoices/:id', checkPermission('invoices', 'delete'), invoices.deleteInvoice);
 
-
 // Payments
 router.get('/payments', checkPermission('payments', 'view'), payments.listPayments);
 router.post('/payments', checkPermission('payments', 'create'), payments.createPayment);
 router.delete('/payments/:id', checkPermission('payments', 'delete'), payments.deletePayment);
+
 // Dashboard
 router.get('/dashboard', checkPermission('dashboard', 'view'), dashboard.getDashboard);
-
 
 module.exports = router;

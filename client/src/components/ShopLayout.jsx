@@ -7,6 +7,7 @@ import {
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
 import { ShopContext } from '../context/ShopContext';
+import { applyTheme, resetTheme } from '../utils/theme';
 
 // Sidebar menu: each item is shown only if the role can "view" its area
 const MENU = [
@@ -38,6 +39,13 @@ export default function ShopLayout() {
       .then((res) => setShop(res.data.data))
       .catch((err) => setError(err.response?.data?.message || 'Cannot open this workspace'));
   }, [slug]);
+
+  // Paint the whole app in this shop's look (colors, font, corners)
+  const themeKey = JSON.stringify(shop?.workspace?.theme || null);
+  useEffect(() => {
+    if (themeKey !== 'null') applyTheme(JSON.parse(themeKey));
+    return () => resetTheme(); // leaving the shop → default look again
+  }, [themeKey]);
 
   // can('customers', 'create') → true / false
   function can(area, action = 'view') {
@@ -105,7 +113,16 @@ export default function ShopLayout() {
         {/* ---------- LEFT SIDEBAR ---------- */}
         <aside className="sidebar">
           <div className="sidebar-head">
-            <div className="logo-mark">{shop.workspace.name.charAt(0).toUpperCase()}</div>
+            {shop.workspace.theme?.logoUrl ? (
+              <img
+                src={shop.workspace.theme.logoUrl}
+                alt=""
+                className="logo-img"
+                onError={(e) => { e.currentTarget.style.display = 'none'; }}
+              />
+            ) : (
+              <div className="logo-mark">{shop.workspace.name.charAt(0).toUpperCase()}</div>
+            )}
             <h3>{shop.workspace.name}</h3>
           </div>
 
