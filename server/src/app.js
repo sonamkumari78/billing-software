@@ -27,7 +27,13 @@ app.use((req, res) => {
 });
 
 // Error handler (any crash in a route comes here)
+
+
 app.use((err, req, res, next) => {
+  // Broken JSON in the request body → user's mistake, not a server crash
+  if (err.type === 'entity.parse.failed') {
+    return res.status(400).json({ success: false, message: 'Invalid JSON in request body' });
+  }
   console.error(err);
   res.status(500).json({ success: false, message: 'Server error' });
 });
@@ -43,7 +49,10 @@ sequelize
   })
   .then(() => {
     console.log(' Tables ready');
-    app.listen(PORT, () => console.log(`Server running on http://localhost:${PORT}`));
+    app.listen(PORT, (err) => {
+      if (err) return console.error(`Port ${PORT} is busy — the server is already running in another terminal.`);
+      console.log(`Server running on http://localhost:${PORT}`);
+    });
   })
   .catch((err) => {
     console.error(' Startup failed:', err.message);

@@ -13,6 +13,8 @@ const invoices = require('../controllers/invoiceController');
 const { BusinessProfile, TaxRate } = require('../models');
 const { STATES } = require('../config/states');
 const payments = require('../controllers/paymentController');
+const dashboard = require('../controllers/dashboardController');
+
 
 // Every shop API: logged in + member of this shop
 router.use(auth, loadWorkspace);
@@ -91,5 +93,8 @@ router.delete('/invoices/:id', checkPermission('invoices', 'delete'), invoices.d
 router.get('/payments', checkPermission('payments', 'view'), payments.listPayments);
 router.post('/payments', checkPermission('payments', 'create'), payments.createPayment);
 router.delete('/payments/:id', checkPermission('payments', 'delete'), payments.deletePayment);
+// Dashboard
+router.get('/dashboard', checkPermission('dashboard', 'view'), dashboard.getDashboard);
+
 
 module.exports = router;

@@ -323,3 +323,21 @@ input:disabled, select:disabled, textarea:disabled { background: #f1f5f9; color:
 .search-select-option { padding: 8px 12px; cursor: pointer; }
 .search-select-option:hover, .search-select-option.selected { background: var(--primary-soft); }
 .search-select-empty { padding: 10px 12px; color: var(--muted); }
+
+
+
+/* ---------- Dashboard ---------- */
+.stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+.stat-card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+  padding: 18px 20px; box-shadow: var(--shadow);
+}
+.stat-label { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; font-weight: 600; }
+.stat-value { font-size: 26px; font-weight: 700; margin: 8px 0 4px; color: var(--text); }
+.stat-sub { font-size: 12px; color: var(--muted); }
+.stat-card.warn { border-color: #fecaca; background: #fef2f2; }
+.stat-card.warn .stat-label { color: #b91c1c; }
+.dash-lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; }
+.card-title { font-size: 15px; margin: 0 0 12px; }
+.dash-lists .card { padding: 18px; }
+.dash-lists table { font-size: 14px; }
