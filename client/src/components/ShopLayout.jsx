@@ -1,0 +1,147 @@
+import { useEffect, useState } from 'react';
+import { NavLink, Outlet, useParams, useNavigate, useLocation, Link, Navigate } from 'react-router-dom';
+import {
+  LayoutDashboard, Users, Package, FileText, Wallet,
+  BarChart3, UserCog, KeyRound, Settings, LogOut, ArrowLeftRight, ShieldX,
+} from 'lucide-react';
+import api from '../api/axios';
+import { useAuth } from '../context/AuthContext';
+import { ShopContext } from '../context/ShopContext';
+
+// Sidebar menu: each item is shown only if the role can "view" its area
+const MENU = [
+  { to: 'dashboard', label: 'Dashboard', area: 'dashboard', icon: LayoutDashboard },
+  { to: 'customers', label: 'Customers', area: 'customers', icon: Users },
+  { to: 'items',     label: 'Items',     area: 'items',     icon: Package },
+  { to: 'invoices',  label: 'Invoices',  area: 'invoices',  icon: FileText },
+  { to: 'payments',  label: 'Payments',  area: 'payments',  icon: Wallet },
+  { to: 'reports',   label: 'Reports',   area: 'reports',   icon: BarChart3 },
+  { to: 'users',     label: 'Users',     area: 'users',     icon: UserCog },
+  { to: 'roles',     label: 'Roles',     area: 'roles',     icon: KeyRound },
+  { to: 'settings',  label: 'Settings',  area: 'settings',  icon: Settings },
+];
+
+export default function ShopLayout() {
+  const { slug } = useParams();
+  const { user, workspaces, logout } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation(); // tells us the current URL
+
+  const [shop, setShop] = useState(null); // { workspace, role }
+  const [error, setError] = useState('');
+
+  // Load "who am I in this shop" every time the shop changes
+  useEffect(() => {
+    setShop(null);
+    setError('');
+    api.get(`/w/${slug}/me`)
+      .then((res) => setShop(res.data.data))
+      .catch((err) => setError(err.response?.data?.message || 'Cannot open this workspace'));
+  }, [slug]);
+
+  // can('customers', 'create') → true / false
+  function can(area, action = 'view') {
+    const role = shop?.role;
+    if (!role) return false;
+    if (role.isAdmin) return true;
+    let perms = role.permissions || {};
+    if (typeof perms === 'string') perms = JSON.parse(perms);
+    return Array.isArray(perms[area]) && perms[area].includes(action);
+  }
+
+  function handleLogout() {
+    logout();
+    navigate('/login');
+  }
+
+  // Could not open the shop (suspended / not a member / wrong link)
+  if (error) {
+    return (
+      <div className="center-page">
+        <div className="card" style={{ maxWidth: 420, textAlign: 'center' }}>
+          <h3>Cannot open this business</h3>
+          <div className="error" style={{ margin: '12px 0' }}>{error}</div>
+          <Link to="/workspaces" className="link">← Back to my businesses</Link>
+        </div>
+      </div>
+    );
+  }
+
+  // Still loading
+  if (!shop) {
+    return (
+      <div className="center-page">
+        <p className="muted">Loading...</p>
+      </div>
+    );
+  }
+
+  // ----- Page guard -----
+  // URL "/w/derma/roles" → split → ['', 'w', 'derma', 'roles'] → page = 'roles'
+  const allowedMenu = MENU.filter((m) => can(m.area, 'view'));
+  const page = location.pathname.split('/')[3];
+  const pageItem = MENU.find((m) => m.to === page);
+  const blocked = pageItem && !can(pageItem.area, 'view');
+
+  let content = <Outlet />; // normal case: show the page
+  if (blocked && page === 'dashboard' && allowedMenu.length > 0) {
+    // No dashboard access → go to the first page this role CAN see
+    content = <Navigate to={`/w/${slug}/${allowedMenu[0].to}`} replace />;
+  } else if (blocked) {
+    content = (
+      <div className="card" style={{ maxWidth: 480 }}>
+        <ShieldX size={40} color="#dc2626" />
+        <h3 style={{ marginTop: 12 }}>Access denied</h3>
+        <p className="muted">
+          You don't have permission to open this page. Ask your admin to give your role access.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <ShopContext.Provider value={{ workspace: shop.workspace, role: shop.role, can, reload: () => setShop({ ...shop }) }}>
+      <div className="shop-layout">
+        {/* ---------- LEFT SIDEBAR ---------- */}
+        <aside className="sidebar">
+          <div className="sidebar-head">
+            <div className="logo-mark">{shop.workspace.name.charAt(0).toUpperCase()}</div>
+            <h3>{shop.workspace.name}</h3>
+          </div>
+
+          <nav>
+            <div className="nav-section">Menu</div>
+            {allowedMenu.map((m) => (
+              <NavLink key={m.to} to={`/w/${slug}/${m.to}`} className="nav-item">
+                <m.icon size={18} /> {m.label}
+              </NavLink>
+            ))}
+          </nav>
+
+          <div className="sidebar-foot">
+            {workspaces.length > 1 && (
+              <Link to="/workspaces" className="link">
+                <ArrowLeftRight size={16} /> Switch business
+              </Link>
+            )}
+
+            <div className="user-box">
+              <div className="avatar">{user?.name?.charAt(0).toUpperCase()}</div>
+              <div>
+                <div className="name">{user?.name}</div>
+                <div className="role">{shop.role.name}</div>
+              </div>
+            </div>
+
+            <button className="secondary" onClick={handleLogout}>
+              <LogOut size={16} /> Logout
+            </button>
+          </div>
+        </aside>
+
+        {/* ---------- RIGHT SIDE: the selected page (or Access denied) ---------- */}
+        <main className="shop-main">{content}</main>
+      </div>
+    </ShopContext.Provider>
+  );
+}

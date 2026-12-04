@@ -1,0 +1,50 @@
+const express = require('express');
+const cors = require('cors');
+require('dotenv').config();
+const { sequelize } = require('./models');
+
+const app = express();
+
+// Middleware
+app.use(cors());
+app.use(express.json()); // read JSON body
+
+// Test route
+app.get('/api/v1/health', (req, res) => {
+  res.json({ success: true, message: 'Billing server is running' });
+});
+
+
+// Routes
+app.use('/api/v1/auth', require('./routes/authRoutes'));
+app.use('/api/v1/platform', require('./routes/platformRoutes'));
+
+app.use('/api/v1/w/:slug', require('./routes/workspaceRoutes'));
+
+// 404 for unknown APIs
+app.use((req, res) => {
+  res.status(404).json({ success: false, message: 'API not found' });
+});
+
+// Error handler (any crash in a route comes here)
+app.use((err, req, res, next) => {
+  console.error(err);
+  res.status(500).json({ success: false, message: 'Server error' });
+});
+
+// Start server only after the database connects
+const PORT = process.env.PORT || 5000;
+
+sequelize
+  .authenticate()
+  .then(() => {
+    console.log('Database connected');
+    return sequelize.sync(); // creates tables if they don't exist
+  })
+  .then(() => {
+    console.log(' Tables ready');
+    app.listen(PORT, () => console.log(`Server running on http://localhost:${PORT}`));
+  })
+  .catch((err) => {
+    console.error(' Startup failed:', err.message);
+  });
