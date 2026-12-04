@@ -10,6 +10,10 @@ import Workspaces from './pages/platform/Workspaces';
 import CreateWorkspace from './pages/platform/CreateWorkspace';
 import Users from './pages/shop/Users';
 import ForgotPassword from './pages/ForgotPassword';
+
+import Settings from './pages/shop/Settings';
+
+
 export default function App() {
   return (
     <Routes>
@@ -30,6 +34,7 @@ export default function App() {
         <Route path="roles" element={<Roles />} />
         <Route path="*" element={<ComingSoon />} />
         <Route path="users" element={<Users />} />
+        <Route path="settings" element={<Settings />} />
       </Route>
 
       <Route path="*" element={<Navigate to="/login" replace />} />

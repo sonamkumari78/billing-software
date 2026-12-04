@@ -5,6 +5,8 @@ const checkPermission = require('../middleware/checkPermission');
 const roles = require('../controllers/roleController');
 const users = require('../controllers/userController');
 
+const settings = require('../controllers/settingsController');
+
 // Every shop API: logged in + member of this shop
 router.use(auth, loadWorkspace);
 
@@ -32,5 +34,14 @@ router.get('/users', checkPermission('users', 'view'), users.listUsers);
 router.post('/users', checkPermission('users', 'create'), users.addUser);
 router.put('/users/:memberId', checkPermission('users', 'edit'), users.updateUser);
 router.delete('/users/:memberId', checkPermission('users', 'delete'), users.removeUser);
+
+
+// Settings (business profile, tax rates, numbering)
+router.get('/settings', checkPermission('settings', 'view'), settings.getSettings);
+router.put('/settings/profile', checkPermission('settings', 'edit'), settings.updateProfile);
+router.post('/settings/tax-rates', checkPermission('settings', 'edit'), settings.createTaxRate);
+router.put('/settings/tax-rates/:id', checkPermission('settings', 'edit'), settings.updateTaxRate);
+router.delete('/settings/tax-rates/:id', checkPermission('settings', 'edit'), settings.deleteTaxRate);
+router.put('/settings/series/:id', checkPermission('settings', 'edit'), settings.updateSeries);
 
 module.exports = router;
