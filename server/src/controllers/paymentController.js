@@ -1,0 +1,161 @@
+const { Op } = require('sequelize');
+const { sequelize, Payment, Invoice, NumberSeries } = require('../models');
+const { ensureDefaults } = require('./settingsController');
+const { round2 } = require('../utils/gst');
+const { clean } = require('../utils/validate');
+
+const MODES = ['cash', 'upi', 'card', 'bank_transfer', 'cheque', 'other'];
+const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+
+// Error with an HTTP status, e.g. fail('Not found', 404)
+function fail(message, status = 400) {
+  const err = new Error(message);
+  err.status = status;
+  return err;
+}
+
+function handleError(err, res) {
+  if (err.status) return res.status(err.status).json({ success: false, message: err.message });
+  if (err.name === 'SequelizeUniqueConstraintError') {
+    return res.status(400).json({
+      success: false,
+      message: 'This receipt number already exists. Increase "Next number" for Payment receipt in Settings → Numbering.',
+    });
+  }
+  throw err; // anything else → 500
+}
+
+// Next receipt number (locked so two people can't get the same number)
+async function takeNextNumber(workspaceId, docType, t) {
+  const series = await NumberSeries.findOne({
+    where: { workspaceId, docType },
+    transaction: t,
+    lock: t.LOCK.UPDATE,
+  });
+  const number = series.prefix + String(series.nextNumber).padStart(series.padding, '0');
+  await series.update({ nextNumber: series.nextNumber + 1 }, { transaction: t });
+  return number;
+}
+
+// How much is paid → which status
+function statusFor(invoice, amountPaid) {
+  if (amountPaid <= 0) return 'issued';
+  if (amountPaid >= Number(invoice.grandTotal)) return 'paid';
+  return 'partially_paid';
+}
+
+// ---------- GET /w/:slug/payments?q=ravi ----------
+async function listPayments(req, res) {
+  const q = clean(req.query.q);
+  const where = { workspaceId: req.workspace.id };
+
+  if (q) {
+    const like = { [Op.like]: `%${q}%` };
+    // invoices whose number or customer name matches
+    const invoices = await Invoice.findAll({
+      where: { workspaceId: req.workspace.id, [Op.or]: [{ number: like }, { customerName: like }] },
+      attributes: ['id'],
+    });
+    where[Op.or] = [
+      { number: like },
+      { reference: like },
+      { invoiceId: invoices.map((i) => i.id) },
+    ];
+  }
+
+  const payments = await Payment.findAll({
+    where,
+    include: [{ model: Invoice, attributes: ['id', 'number', 'customerName'] }],
+    order: [['paymentDate', 'DESC'], ['id', 'DESC']],
+    limit: 500,
+  });
+  res.json({ success: true, data: payments });
+}
+
+// ---------- POST /w/:slug/payments ----------
+async function createPayment(req, res) {
+  const b = req.body || {};
+  const invoiceId = Number(b.invoiceId);
+  const amount = round2(Number(b.amount));
+  const paymentDate = clean(b.paymentDate);
+  const mode = clean(b.mode) || 'cash';
+  const reference = clean(b.reference).slice(0, 100);
+  const notes = clean(b.notes).slice(0, 255);
+
+  if (!invoiceId) return res.status(400).json({ success: false, message: 'Invoice is required' });
+  if (!(amount > 0)) return res.status(400).json({ success: false, message: 'Amount must be more than 0' });
+  if (!DATE_REGEX.test(paymentDate)) return res.status(400).json({ success: false, message: 'Payment date is required' });
+  if (!MODES.includes(mode)) return res.status(400).json({ success: false, message: 'Payment mode is not valid' });
+
+  await ensureDefaults(req.workspace); // makes sure the "payment" number series exists
+
+  try {
+    const payment = await sequelize.transaction(async (t) => {
+      // Lock the invoice so two payments at the same time can't overpay it
+      const invoice = await Invoice.findOne({
+        where: { id: invoiceId, workspaceId: req.workspace.id },
+        transaction: t,
+        lock: t.LOCK.UPDATE,
+      });
+      if (!invoice) throw fail('Invoice not found', 404);
+      if (!['issued', 'partially_paid'].includes(invoice.status)) {
+        throw fail('Payments can only be recorded for unpaid or partially paid invoices');
+      }
+
+      const balance = round2(Number(invoice.grandTotal) - Number(invoice.amountPaid));
+      if (amount > balance) throw fail(`Amount is more than the balance due (₹${balance.toFixed(2)})`);
+      if (paymentDate < invoice.invoiceDate) throw fail('Payment date cannot be before the invoice date');
+
+      const number = await takeNextNumber(req.workspace.id, 'payment', t);
+      const created = await Payment.create({
+        workspaceId: req.workspace.id,
+        number,
+        invoiceId: invoice.id,
+        customerId: invoice.customerId,
+        paymentDate,
+        amount,
+        mode,
+        reference: reference || null,
+        notes: notes || null,
+        createdBy: req.user.id,
+      }, { transaction: t });
+
+      // Update the invoice: amount paid + status
+      const newPaid = round2(Number(invoice.amountPaid) + amount);
+      await invoice.update({ amountPaid: newPaid, status: statusFor(invoice, newPaid) }, { transaction: t });
+
+      return created;
+    });
+
+    res.status(201).json({ success: true, message: `Payment ${payment.number} recorded`, data: payment });
+  } catch (err) {
+    return handleError(err, res);
+  }
+}
+
+// ---------- DELETE /w/:slug/payments/:id  (undo a wrong entry) ----------
+async function deletePayment(req, res) {
+  try {
+    await sequelize.transaction(async (t) => {
+      const payment = await Payment.findOne({
+        where: { id: req.params.id, workspaceId: req.workspace.id },
+        transaction: t,
+      });
+      if (!payment) throw fail('Payment not found', 404);
+
+      const invoice = await Invoice.findOne({ where: { id: payment.invoiceId }, transaction: t, lock: t.LOCK.UPDATE });
+      const newPaid = round2(Math.max(0, Number(invoice.amountPaid) - Number(payment.amount)));
+      await invoice.update({
+        amountPaid: newPaid,
+        status: invoice.status === 'cancelled' ? 'cancelled' : statusFor(invoice, newPaid),
+      }, { transaction: t });
+
+      await payment.destroy({ transaction: t });
+    });
+    res.json({ success: true, message: 'Payment deleted — invoice balance updated' });
+  } catch (err) {
+    return handleError(err, res);
+  }
+}
+
+module.exports = { listPayments, createPayment, deletePayment };

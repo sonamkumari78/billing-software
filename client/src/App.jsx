@@ -10,19 +10,13 @@ import Workspaces from './pages/platform/Workspaces';
 import CreateWorkspace from './pages/platform/CreateWorkspace';
 import Users from './pages/shop/Users';
 import ForgotPassword from './pages/ForgotPassword';
-
 import Settings from './pages/shop/Settings';
-
-
 import Customers from './pages/shop/Customers';
-
-
 import Items from './pages/shop/Items';
-
-
 import Invoices from './pages/shop/Invoices';
 import InvoiceForm from './pages/shop/InvoiceForm';
 import InvoiceView from './pages/shop/InvoiceView';
+import Payments from './pages/shop/Payments';
 
 
 export default function App() {
@@ -52,6 +46,7 @@ export default function App() {
         <Route path="invoices/new" element={<InvoiceForm />} />
         <Route path="invoices/:id" element={<InvoiceView />} />
         <Route path="invoices/:id/edit" element={<InvoiceForm />} />
+        <Route path="payments" element={<Payments />} />
       </Route>
 
       <Route path="*" element={<Navigate to="/login" replace />} />

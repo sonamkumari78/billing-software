@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { ArrowLeft, Printer, Pencil, Send, Ban, Trash2 } from 'lucide-react';
+import { ArrowLeft, Printer, Pencil, Send, Ban, Trash2, Wallet } from 'lucide-react';
 import api from '../../api/axios';
 import { useShop } from '../../context/ShopContext';
-import { inr, formatDate, invoiceStatus, amountInWords } from '../../utils/format';
+import PaymentModal from '../../components/PaymentModal';
+import { inr, formatDate, invoiceStatus, amountInWords, modeLabel } from '../../utils/format';
 
 const CONFIRM = {
   issue: 'Issue this invoice? It will get a number and can no longer be edited.',
@@ -16,10 +17,11 @@ export default function InvoiceView() {
   const navigate = useNavigate();
   const { can } = useShop();
 
-  const [data, setData] = useState(null); // { invoice, business, placeOfSupplyName }
+  const [data, setData] = useState(null); // { invoice, payments, business, placeOfSupplyName }
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [showPay, setShowPay] = useState(false);
 
   async function load() {
     try {
@@ -53,13 +55,34 @@ export default function InvoiceView() {
     }
   }
 
+  async function deletePayment(p) {
+    if (!window.confirm(`Delete payment ${p.number} of ${inr(p.amount)}?`)) return;
+    setError('');
+    setMessage('');
+    try {
+      const res = await api.delete(`/w/${slug}/payments/${p.id}`);
+      setMessage(res.data.message);
+      load();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Cannot delete payment');
+    }
+  }
+
+  function onPaymentSaved(msg) {
+    setShowPay(false);
+    setError('');
+    setMessage(`${msg} ✅`);
+    load();
+  }
+
   if (!data) return <p className="muted">{error || 'Loading...'}</p>;
 
-  const { invoice: inv, business: biz, placeOfSupplyName } = data;
+  const { invoice: inv, payments = [], business: biz, placeOfSupplyName } = data;
   const status = invoiceStatus(inv);
   const paid = Number(inv.amountPaid);
   const balance = Number(inv.grandTotal) - paid;
   const bizAddress = [biz?.address, biz?.city, biz?.stateName, biz?.pincode].filter(Boolean).join(', ');
+  const canPay = ['issued', 'partially_paid'].includes(inv.status) && can('payments', 'create');
 
   return (
     <div>
@@ -76,10 +99,13 @@ export default function InvoiceView() {
           {inv.status === 'draft' && can('invoices', 'delete') && (
             <button className="danger" disabled={busy} onClick={() => action('delete')}><Trash2 size={16} /> Delete</button>
           )}
-          {['issued', 'partially_paid', 'paid'].includes(inv.status) && can('invoices', 'delete') && (
+          {inv.status === 'issued' && paid === 0 && can('invoices', 'delete') && (
             <button className="secondary" disabled={busy} onClick={() => action('cancel')}><Ban size={16} /> Cancel invoice</button>
           )}
-          <button onClick={() => window.print()}><Printer size={16} /> Print / PDF</button>
+          {canPay && (
+            <button onClick={() => setShowPay(true)}><Wallet size={16} /> Record payment</button>
+          )}
+          <button className="secondary" onClick={() => window.print()}><Printer size={16} /> Print / PDF</button>
         </div>
       </div>
 
@@ -207,6 +233,51 @@ export default function InvoiceView() {
           <div className="sign-line">Authorised signatory</div>
         </div>
       </div>
+
+      {/* ===== Payments received (not printed) ===== */}
+      {inv.status !== 'draft' && (
+        <div className="card no-print" style={{ marginTop: 20, maxWidth: 960 }}>
+          <h3>Payments received</h3>
+          {payments.length === 0 ? (
+            <p className="muted">No payments yet.</p>
+          ) : (
+            <table>
+              <thead>
+                <tr>
+                  <th>Receipt #</th>
+                  <th>Date</th>
+                  <th>Mode</th>
+                  <th>Reference</th>
+                  <th className="right">Amount</th>
+                  {can('payments', 'delete') && <th></th>}
+                </tr>
+              </thead>
+              <tbody>
+                {payments.map((p) => (
+                  <tr key={p.id}>
+                    <td><b>{p.number}</b></td>
+                    <td>{formatDate(p.paymentDate)}</td>
+                    <td>{modeLabel(p.mode)}</td>
+                    <td>{p.reference || '-'}</td>
+                    <td className="right">{inr(p.amount)}</td>
+                    {can('payments', 'delete') && (
+                      <td>
+                        <button className="small danger" onClick={() => deletePayment(p)} title="Delete payment">
+                          <Trash2 size={14} />
+                        </button>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
+
+      {showPay && (
+        <PaymentModal slug={slug} invoice={inv} onClose={() => setShowPay(false)} onSaved={onPaymentSaved} />
+      )}
     </div>
   );
 }

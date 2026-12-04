@@ -25,3 +25,6 @@ const InvoiceItem = sequelize.define('InvoiceItem', {
 });
 
 module.exports = InvoiceItem;
+
+
+

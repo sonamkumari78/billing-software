@@ -64,3 +64,17 @@ export function amountInWords(amount) {
   if (n) parts.push(threeDigits(n));
   return `${parts.join(' ')} Rupees Only`;
 }
+
+
+// Payment modes
+export const PAYMENT_MODES = [
+  { value: 'cash', label: 'Cash' },
+  { value: 'upi', label: 'UPI' },
+  { value: 'card', label: 'Card' },
+  { value: 'bank_transfer', label: 'Bank transfer' },
+  { value: 'cheque', label: 'Cheque' },
+  { value: 'other', label: 'Other' },
+];
+export function modeLabel(value) {
+  return PAYMENT_MODES.find((m) => m.value === value)?.label || value;
+}

@@ -1,6 +1,6 @@
 const { Op } = require('sequelize');
 const {
-  sequelize, Invoice, InvoiceItem, Customer, Item, BusinessProfile, NumberSeries,
+  sequelize, Invoice, InvoiceItem, Customer, Item, BusinessProfile, NumberSeries, Payment,
 } = require('../models');
 const { ensureDefaults } = require('./settingsController');
 const { calculateInvoice, round2 } = require('../utils/gst');
@@ -156,16 +156,22 @@ async function listInvoices(req, res) {
   res.json({ success: true, data: invoices });
 }
 
-// ---------- GET /w/:slug/invoices/:id  (with lines + shop details for printing) ----------
+// ---------- GET /w/:slug/invoices/:id  (with lines, payments + shop details for printing) ----------
 async function getInvoice(req, res) {
   const invoice = await findInvoice(req, true);
   if (!invoice) return res.status(404).json({ success: false, message: 'Invoice not found' });
 
   const profile = await BusinessProfile.findOne({ where: { workspaceId: req.workspace.id } });
+  const payments = await Payment.findAll({
+    where: { invoiceId: invoice.id },
+    order: [['paymentDate', 'ASC'], ['id', 'ASC']],
+  });
+
   res.json({
     success: true,
     data: {
       invoice,
+      payments,
       business: profile ? { ...profile.toJSON(), stateName: stateName(profile.stateCode) } : null,
       placeOfSupplyName: stateName(invoice.placeOfSupply),
     },
