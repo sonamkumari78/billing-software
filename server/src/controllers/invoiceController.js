@@ -6,6 +6,7 @@ const { ensureDefaults } = require('./settingsController');
 const { calculateInvoice, round2 } = require('../utils/gst');
 const { clean } = require('../utils/validate');
 const { branchFilter, pickBranch } = require('../utils/branchScope');
+const { getTemplateFor } = require('./invoiceTemplateController');
 const { STATES } = require('../config/states');
 
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/; // 2026-12-04
@@ -176,7 +177,7 @@ async function listInvoices(req, res) {
   });
 }
 
-// ---------- GET /w/:slug/invoices/:id  (with lines, payments + shop details for printing) ----------
+// ---------- GET /w/:slug/invoices/:id  (with lines, payments, branch, template + shop details for printing) ----------
 async function getInvoice(req, res) {
   const invoice = await findInvoice(req, true);
   if (!invoice) return res.status(404).json({ success: false, message: 'Invoice not found' });
@@ -189,6 +190,7 @@ async function getInvoice(req, res) {
   const branch = invoice.branchId
     ? await Branch.findOne({ where: { id: invoice.branchId, workspaceId: req.workspace.id } })
     : null;
+  const template = await getTemplateFor(req.workspace.id);
 
   res.json({
     success: true,
@@ -196,6 +198,7 @@ async function getInvoice(req, res) {
       invoice,
       payments,
       branch: branch ? { ...branch.toJSON(), stateName: stateName(branch.stateCode) } : null,
+      template,
       business: profile ? { ...profile.toJSON(), stateName: stateName(profile.stateCode) } : null,
       placeOfSupplyName: stateName(invoice.placeOfSupply),
     },

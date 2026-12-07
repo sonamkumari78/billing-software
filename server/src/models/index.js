@@ -19,6 +19,7 @@ const InvoiceItem = require('./InvoiceItem');
 const Payment = require('./Payment');
 
 const Branch = require('./Branch');
+const InvoiceTemplate = require('./InvoiceTemplate');
 
 
 // A workspace has many roles and many members
@@ -98,10 +99,14 @@ Payment.belongsTo(Customer, { foreignKey: 'customerId' });
 Workspace.hasMany(Branch, { foreignKey: 'workspaceId' });
 Branch.belongsTo(Workspace, { foreignKey: 'workspaceId' });
 
+// Invoice template (one per company)
+Workspace.hasOne(InvoiceTemplate, { foreignKey: 'workspaceId' });
+InvoiceTemplate.belongsTo(Workspace, { foreignKey: 'workspaceId' });
+
 
 
 module.exports = {
   sequelize, User, Workspace, Role, WorkspaceMember, PasswordOtp,
   BusinessProfile, TaxRate, NumberSeries, Customer, Item,
-  Invoice, InvoiceItem, Payment, Branch,
+  Invoice, InvoiceItem, Payment, Branch, InvoiceTemplate,
 };

@@ -38,7 +38,8 @@ export default function Login() {
     try {
       const { user, workspaces } = await login(email, password);
 
-      if (user.isSuperAdmin) return navigate('/platform/workspaces');
+      
+      if (user.isSuperAdmin) return navigate('/platform/dashboard');
 
       // Logged in from a company link: this person must belong to that company
       if (slug) {

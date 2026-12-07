@@ -1,18 +1,32 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { X, Pencil, Trash2, Copy } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { X, Pencil, Trash2, Link2, Power, Search, Plus } from 'lucide-react';
 import api from '../../api/axios';
-import { useAuth } from '../../context/AuthContext';
 import ThemeFields from '../../components/ThemeFields';
 
+function Avatar({ name, color, logo }) {
+  return (
+    <div className="co-avatar" style={{ background: color || '#4f46e5' }}>
+      {logo ? (
+        <img src={logo} alt="" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
+      ) : (
+        name.charAt(0).toUpperCase()
+      )}
+    </div>
+  );
+}
+
 export default function Workspaces() {
-  const { logout } = useAuth();
-  const navigate = useNavigate();
   const [list, setList] = useState([]);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  // Search + filter
+  const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState('all'); // all | active | suspended
 
   // Edit popup
-  const [editing, setEditing] = useState(null); // the workspace being edited, or null
+  const [editing, setEditing] = useState(null);
   const [form, setForm] = useState({ name: '', theme: {} });
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -32,14 +46,16 @@ export default function Workspaces() {
     const status = w.status === 'active' ? 'suspended' : 'active';
     if (!window.confirm(`Change "${w.name}" to ${status}?`)) return;
     await api.patch(`/platform/workspaces/${w.id}/status`, { status });
+    setNotice('');
     load();
   }
 
   // Copy the company's own login link, e.g. http://localhost:5173/login/zomato
-  function copyLink(slug) {
-    const link = `${window.location.origin}/login/${slug}`;
+  function copyLink(w) {
+    const link = `${window.location.origin}/login/${w.slug}`;
     navigator.clipboard.writeText(link);
-    alert(`Login link copied:\n${link}`);
+    setError('');
+    setNotice(`Login link of ${w.name} copied: ${link}`);
   }
 
   function openEdit(w) {
@@ -48,7 +64,6 @@ export default function Workspaces() {
     setFormError('');
   }
 
-  // Change some theme fields (safe to call many times in a row)
   function changeTheme(partial) {
     setForm((f) => ({ ...f, theme: { ...f.theme, ...partial } }));
   }
@@ -72,54 +87,90 @@ export default function Workspaces() {
     const typed = window.prompt(
       `This will PERMANENTLY delete "${w.name}" with all its customers, invoices and payments.\n\nType  ${w.slug}  to confirm:`
     );
-    if (typed === null) return; // cancelled
+    if (typed === null) return;
     try {
       await api.delete(`/platform/workspaces/${w.id}`, { data: { confirmSlug: typed.trim() } });
       setError('');
+      setNotice('');
       load();
     } catch (err) {
       setError(err.response?.data?.message || 'Could not delete');
     }
   }
 
+  const counts = {
+    all: list.length,
+    active: list.filter((w) => w.status === 'active').length,
+    suspended: list.filter((w) => w.status === 'suspended').length,
+  };
+
+  const q = search.trim().toLowerCase();
+  const shown = list.filter((w) =>
+    (filter === 'all' || w.status === filter) &&
+    (!q || w.name.toLowerCase().includes(q) || w.slug.toLowerCase().includes(q))
+  );
+
   return (
-    <div className="page">
+    <div>
       <div className="topbar">
-        <h2>Workspaces</h2>
+        <div style={{ display: 'block' }}>
+          <h2>Workspaces</h2>
+          <p className="muted small-text">Every company on the platform. Share its login link with the client.</p>
+        </div>
         <div>
-          <Link to="/platform/workspaces/new"><button>+ Create Workspace</button></Link>
-          <button className="secondary" onClick={() => { logout(); navigate('/login'); }}>Logout</button>
+          <Link to="/platform/workspaces/new"><button><Plus size={16} /> Create workspace</button></Link>
         </div>
       </div>
 
       {error && <div className="error" style={{ marginBottom: 16 }}>{error}</div>}
+      {notice && <div className="success" style={{ marginBottom: 16 }}>{notice}</div>}
+
+      <div className="toolbar">
+        <div className="tabs">
+          {['all', 'active', 'suspended'].map((f) => (
+            <button key={f} className={filter === f ? 'tab active' : 'tab'} onClick={() => setFilter(f)}>
+              {f === 'all' ? 'All' : f === 'active' ? 'Active' : 'Suspended'} ({counts[f]})
+            </button>
+          ))}
+        </div>
+        <div className="search-box">
+          <Search size={16} />
+          <input placeholder="Search name or URL" value={search} onChange={(e) => setSearch(e.target.value)} />
+        </div>
+      </div>
 
       <table>
         <thead>
           <tr>
-            <th>#</th><th>Business name</th><th>URL name</th><th>Users</th><th>Status</th><th>Created</th><th>Action</th>
+            <th>Company</th><th>Users</th><th>Status</th><th>Created</th><th className="right">Actions</th>
           </tr>
         </thead>
         <tbody>
-          {list.length === 0 && (
-            <tr><td colSpan="7" className="muted">No workspaces yet</td></tr>
+          {shown.length === 0 && (
+            <tr><td colSpan="5" className="muted">No companies found</td></tr>
           )}
-          {list.map((w, i) => (
+          {shown.map((w) => (
             <tr key={w.id}>
-              <td>{i + 1}</td>
-              <td>{w.name}</td>
-              <td>{w.slug}</td>
-              <td>{w.memberCount}</td>
-              <td><span className={`badge ${w.status}`}>{w.status}</span></td>
-              <td>{new Date(w.createdAt).toLocaleDateString()}</td>
               <td>
-                <div style={{ display: 'flex', gap: 6 }}>
-                  <button className="small secondary" onClick={() => copyLink(w.slug)}><Copy size={14} /> Login link</button>
-                  <button className="small secondary" onClick={() => openEdit(w)}><Pencil size={14} /> Edit</button>
-                  <button className="small secondary" onClick={() => toggleStatus(w)}>
-                    {w.status === 'active' ? 'Suspend' : 'Activate'}
+                <div className="co-cell">
+                  <Avatar name={w.name} color={w.theme?.brandColor} logo={w.theme?.logoUrl} />
+                  <div>
+                    <div className="co-name">{w.name}</div>
+                    <div className="co-sub">/login/{w.slug}</div>
+                  </div>
+                </div>
+              </td>
+              <td>{w.memberCount}</td>
+              <td><span className={`badge dot-badge ${w.status}`}>{w.status}</span></td>
+              <td>{new Date(w.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</td>
+              <td>
+                <div className="row-actions" style={{ justifyContent: 'flex-end' }}>
+                  <button className="small secondary" title="Copy login link" onClick={() => copyLink(w)}><Link2 size={15} /></button>
+                  <button className="small secondary" title="Edit" onClick={() => openEdit(w)}><Pencil size={15} /></button>
+                  <button className="small secondary" title={w.status === 'active' ? 'Suspend' : 'Activate'} onClick={() => toggleStatus(w)}>
+                    <Power size={15} />
                   </button>
-                  <button className="small danger" onClick={() => remove(w)}><Trash2 size={14} /> Delete</button>
+                  <button className="small danger" title="Delete" onClick={() => remove(w)}><Trash2 size={15} /></button>
                 </div>
               </td>
             </tr>

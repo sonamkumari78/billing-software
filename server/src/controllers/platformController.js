@@ -1,7 +1,9 @@
+const { Op, fn, col } = require('sequelize');
 const bcrypt = require('bcryptjs');
+
 const {
   sequelize, User, Workspace, Role, WorkspaceMember,
-  BusinessProfile, TaxRate, NumberSeries, Customer, Item, Invoice, InvoiceItem, Payment, Branch,
+  BusinessProfile, TaxRate, NumberSeries, Customer, Item, Invoice, InvoiceItem, Payment, Branch, InvoiceTemplate,
 } = require('../models');
 const { getTheme, readTheme } = require('../config/theme');
 
@@ -164,6 +166,7 @@ async function deleteWorkspace(req, res) {
     await TaxRate.destroy({ where: { workspaceId }, transaction: t });
     await NumberSeries.destroy({ where: { workspaceId }, transaction: t });
     await BusinessProfile.destroy({ where: { workspaceId }, transaction: t });
+    await InvoiceTemplate.destroy({ where: { workspaceId }, transaction: t });
     await Branch.destroy({ where: { workspaceId }, transaction: t });
     await WorkspaceMember.destroy({ where: { workspaceId }, transaction: t });
     await Role.destroy({ where: { workspaceId }, transaction: t });
@@ -173,4 +176,114 @@ async function deleteWorkspace(req, res) {
   res.json({ success: true, message: `Workspace "${workspace.name}" deleted` });
 }
 
-module.exports = { createWorkspace, listWorkspaces, updateWorkspace, updateWorkspaceStatus, deleteWorkspace };
+// ---------- GET /api/v1/platform/stats (numbers for the Super Admin dashboard) ----------
+const BILLED = ['issued', 'partially_paid', 'paid'];
+
+async function getStats(req, res) {
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  const r2 = (v) => Math.round(Number(v || 0) * 100) / 100;
+
+  // The last 12 months, oldest first
+  const months = [];
+  for (let i = 11; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    months.push({
+      key: `${d.getFullYear()}-${pad(d.getMonth() + 1)}`,
+      label: d.toLocaleString('en-IN', { month: 'short' }),
+      title: d.toLocaleString('en-IN', { month: 'long', year: 'numeric' }),
+    });
+  }
+  const yearAgo = `${months[0].key}-01`;
+  const monthExpr = fn('DATE_FORMAT', col('invoice_date'), '%Y-%m');
+
+  const [total, active, suspended, users, invoices, salesAll, paidAll, recent, topRows, monthlyRows] = await Promise.all([
+    Workspace.count(),
+    Workspace.count({ where: { status: 'active' } }),
+    Workspace.count({ where: { status: 'suspended' } }),
+    User.count({ where: { isSuperAdmin: false } }),
+    Invoice.count({ where: { status: BILLED } }),
+    Invoice.sum('grandTotal', { where: { status: BILLED } }),
+    Invoice.sum('amountPaid', { where: { status: BILLED } }),
+    Workspace.findAll({ order: [['id', 'DESC']], limit: 5 }),
+    Invoice.findAll({
+      where: { status: BILLED },
+      attributes: [['workspace_id', 'workspaceId'], [fn('SUM', col('grand_total')), 'total'], [fn('COUNT', col('id')), 'invoices']],
+      group: ['workspace_id'],
+      order: [[fn('SUM', col('grand_total')), 'DESC']],
+      limit: 5,
+      raw: true,
+    }),
+    Invoice.findAll({
+      where: { status: BILLED, invoiceDate: { [Op.gte]: yearAgo } },
+      attributes: [[monthExpr, 'ym'], [fn('SUM', col('grand_total')), 'total'], [fn('COUNT', col('id')), 'invoices']],
+      group: [monthExpr],
+      raw: true,
+    }),
+  ]);
+
+  // Newest companies (with their brand color and logo)
+  const recentList = await Promise.all(recent.map(async (w) => {
+    const theme = getTheme(w.theme);
+    return {
+      id: w.id,
+      name: w.name,
+      slug: w.slug,
+      status: w.status,
+      createdAt: w.createdAt,
+      brandColor: theme.brandColor,
+      logoUrl: theme.logoUrl,
+      memberCount: await WorkspaceMember.count({ where: { workspaceId: w.id } }),
+    };
+  }));
+
+  // Top companies by sales
+  const found = await Workspace.findAll({ where: { id: topRows.map((r) => r.workspaceId) } });
+  const top = topRows.map((r) => {
+    const w = found.find((x) => x.id === r.workspaceId);
+    const theme = getTheme(w?.theme);
+    return {
+      workspaceId: r.workspaceId,
+      name: w?.name || '-',
+      slug: w?.slug || '',
+      brandColor: theme.brandColor,
+      logoUrl: theme.logoUrl,
+      invoices: Number(r.invoices),
+      total: r2(r.total),
+    };
+  });
+
+  // Sales per month (months with no sales = 0)
+  const monthly = months.map((m) => {
+    const row = monthlyRows.find((x) => x.ym === m.key);
+    return { label: m.label, title: m.title, total: r2(row?.total), invoices: Number(row?.invoices || 0) };
+  });
+
+  // This month vs last month
+  const thisMonth = monthly[11];
+  const lastMonth = monthly[10];
+  const salesChange = lastMonth.total > 0
+    ? Math.round(((thisMonth.total - lastMonth.total) / lastMonth.total) * 100)
+    : null;
+
+  res.json({
+    success: true,
+    data: {
+      workspaces: { total, active, suspended },
+      users,
+      invoices,
+      invoicesMonth: thisMonth.invoices,
+      salesAll: r2(salesAll),
+      paidAll: r2(paidAll),
+      salesMonth: thisMonth.total,
+      salesChange,
+      collectionRate: Number(salesAll) > 0 ? Math.round((Number(paidAll || 0) / Number(salesAll)) * 1000) / 10 : null,
+      monthLabel: now.toLocaleString('en-IN', { month: 'long', year: 'numeric' }),
+      monthly,
+      recent: recentList,
+      top,
+    },
+  });
+}
+
+module.exports = { createWorkspace, listWorkspaces, updateWorkspace, updateWorkspaceStatus, deleteWorkspace, getStats };

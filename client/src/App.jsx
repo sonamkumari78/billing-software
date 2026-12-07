@@ -18,6 +18,9 @@ import InvoiceForm from './pages/shop/InvoiceForm';
 import InvoiceView from './pages/shop/InvoiceView';
 import Payments from './pages/shop/Payments';
 import Branches from './pages/shop/Branches';
+import Reports from './pages/shop/Reports';
+import PlatformLayout from './components/PlatformLayout';
+import PlatformDashboard from './pages/platform/PlatformDashboard';
 
 
 export default function App() {
@@ -28,8 +31,13 @@ export default function App() {
       <Route path="/forgot-password" element={<ForgotPassword />} />
 
       {/* Super Admin pages */}
-      <Route path="/platform/workspaces" element={<ProtectedRoute superAdminOnly><Workspaces /></ProtectedRoute>} />
-      <Route path="/platform/workspaces/new" element={<ProtectedRoute superAdminOnly><CreateWorkspace /></ProtectedRoute>} />
+      
+      <Route path="/platform" element={<ProtectedRoute superAdminOnly><PlatformLayout /></ProtectedRoute>}>
+        <Route index element={<Navigate to="dashboard" replace />} />
+        <Route path="dashboard" element={<PlatformDashboard />} />
+        <Route path="workspaces" element={<Workspaces />} />
+        <Route path="workspaces/new" element={<CreateWorkspace />} />
+      </Route>
 
       {/* Choose a business */}
       <Route path="/workspaces" element={<ProtectedRoute><WorkspacePicker /></ProtectedRoute>} />
@@ -50,6 +58,7 @@ export default function App() {
         <Route path="invoices/:id/edit" element={<InvoiceForm />} />
         <Route path="payments" element={<Payments />} />
         <Route path="branches" element={<Branches />} />
+        <Route path="reports" element={<Reports />} />
       </Route>
 
       <Route path="*" element={<Navigate to="/login" replace />} />

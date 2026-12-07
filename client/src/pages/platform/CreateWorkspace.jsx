@@ -38,7 +38,7 @@ export default function CreateWorkspace() {
   }
 
   return (
-    <div className="page">
+    <div>
       <div className="topbar">
         <h2>Create Workspace</h2>
         <Link to="/platform/workspaces" className="link">← Back</Link>

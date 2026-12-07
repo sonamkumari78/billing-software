@@ -5,6 +5,23 @@ import api from '../api/axios';
 import { useShop } from '../context/ShopContext';
 import { inr, formatDate, invoiceStatus } from '../utils/format';
 
+// 1,25,000 → "1.3L", 4,500 → "4.5k"
+function compact(n) {
+  if (n >= 10000000) return `${+(n / 10000000).toFixed(1)}Cr`;
+  if (n >= 100000) return `${+(n / 100000).toFixed(1)}L`;
+  if (n >= 1000) return `${+(n / 1000).toFixed(1)}k`;
+  return String(n);
+}
+
+// Round the top of the chart up to a clean number (1, 2, 5, 10 ...)
+function niceMax(v) {
+  if (v <= 0) return 100;
+  const pow = 10 ** Math.floor(Math.log10(v));
+  const n = v / pow;
+  const step = n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10;
+  return step * pow;
+}
+
 // One small table used for "Recent" and "Overdue"
 function InvoiceTable({ invoices, emptyText, slug, showDue }) {
   const navigate = useNavigate();
@@ -46,6 +63,7 @@ export default function Dashboard() {
   const { workspace, role, can, branches, branchId } = useShop();
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
+  const [showTable, setShowTable] = useState(false);
 
   // Reload when the shop or the selected branch changes
   useEffect(() => {
@@ -56,75 +74,143 @@ export default function Dashboard() {
 
   const branchName = branches.find((b) => String(b.id) === String(branchId))?.name;
 
+  if (error) return <div className="error">{error}</div>;
+  if (!data) return <p className="muted">Loading...</p>;
+
+  const monthly = data.monthly || [];
+  const max = niceMax(Math.max(0, ...monthly.map((m) => m.total)));
+  const hasSales = monthly.some((m) => m.total > 0);
+
   return (
     <div>
-      <div className="topbar">
-        <div style={{ display: 'block' }}>
-          <h2>Dashboard</h2>
-          <p className="muted small-text">
-            Welcome to <b>{workspace.name}</b> · Your role: <b>{role.name}</b>
-            {data && <> · {data.monthLabel}</>}
-            {branches.length > 0 && <> · <b>{branchName || 'All branches'}</b></>}
+      {/* ===== Welcome banner (in the company's own brand color) ===== */}
+      <div className="hero">
+        <div>
+          <h2>Welcome to {workspace.name} 👋</h2>
+          <p>
+            Your role: {role.name} · {data.monthLabel}
+            {branches.length > 0 && <> · {branchName || 'All branches'}</>}
           </p>
         </div>
         {can('invoices', 'create') && (
-          <div>
-            <button onClick={() => navigate(`/w/${slug}/invoices/new`)}>
-              <Plus size={16} /> New invoice
-            </button>
-          </div>
+          <button onClick={() => navigate(`/w/${slug}/invoices/new`)}>
+            <Plus size={16} /> New invoice
+          </button>
         )}
       </div>
 
-      {error && <div className="error">{error}</div>}
-      {!data && !error && <p className="muted">Loading...</p>}
+      {/* ===== Numbers ===== */}
+      <div className="stat-grid">
+        <div className="stat-card">
+          <div className="stat-top">
+            <div className="stat-label">Sales this month</div>
+            <span className="stat-chip"><TrendingUp size={18} /></span>
+          </div>
+          <div className="stat-value">{inr(data.salesMonth)}</div>
+          <div className="stat-sub">Issued invoices, without drafts</div>
+        </div>
 
-      {data && (
-        <>
-          <div className="stat-grid">
-            <div className="stat-card">
-              <div className="stat-label"><TrendingUp size={16} /> Sales this month</div>
-              <div className="stat-value">{inr(data.salesMonth)}</div>
-              <div className="stat-sub">Issued invoices, without drafts</div>
-            </div>
+        <div className="stat-card">
+          <div className="stat-top">
+            <div className="stat-label">Received this month</div>
+            <span className="stat-chip"><Wallet size={18} /></span>
+          </div>
+          <div className="stat-value">{inr(data.receivedMonth)}</div>
+          <div className="stat-sub">Payments recorded this month</div>
+        </div>
 
-            <div className="stat-card">
-              <div className="stat-label"><Wallet size={16} /> Received this month</div>
-              <div className="stat-value">{inr(data.receivedMonth)}</div>
-              <div className="stat-sub">Payments recorded this month</div>
-            </div>
+        <div className="stat-card">
+          <div className="stat-top">
+            <div className="stat-label">Outstanding</div>
+            <span className="stat-chip"><Clock size={18} /></span>
+          </div>
+          <div className="stat-value">{inr(data.outstanding)}</div>
+          <div className="stat-sub">{data.openCount} unpaid invoice(s)</div>
+        </div>
 
-            <div className="stat-card">
-              <div className="stat-label"><Clock size={16} /> Outstanding</div>
-              <div className="stat-value">{inr(data.outstanding)}</div>
-              <div className="stat-sub">{data.openCount} unpaid invoice(s)</div>
-            </div>
+        <div className={`stat-card ${data.overdueCount > 0 ? 'warn' : ''}`}>
+          <div className="stat-top">
+            <div className="stat-label">Overdue</div>
+            <span className="stat-chip"><AlertTriangle size={18} /></span>
+          </div>
+          <div className="stat-value">{inr(data.overdue)}</div>
+          <div className="stat-sub">
+            {data.overdueCount > 0 ? `${data.overdueCount} invoice(s) past due date` : 'Nothing overdue 🎉'}
+          </div>
+        </div>
+      </div>
 
-            <div className={`stat-card ${data.overdueCount > 0 ? 'warn' : ''}`}>
-              <div className="stat-label"><AlertTriangle size={16} /> Overdue</div>
-              <div className="stat-value">{inr(data.overdue)}</div>
-              <div className="stat-sub">
-                {data.overdueCount > 0 ? `${data.overdueCount} invoice(s) past due date` : 'Nothing overdue 🎉'}
+      <p className="muted small-text" style={{ margin: '12px 0 24px' }}>
+        {data.customerCount} customer(s) · {data.draftCount} draft invoice(s) not issued yet
+      </p>
+
+      {/* ===== Chart ===== */}
+      <div className="card" style={{ marginBottom: 24 }}>
+        <div className="card-head">
+          <div>
+            <h3 className="card-title">Sales, last 6 months</h3>
+            <p className="muted small-text">
+              Issued invoices{branches.length > 0 && <> · {branchName || 'All branches'}</>}
+            </p>
+          </div>
+          <button className="small secondary" onClick={() => setShowTable(!showTable)}>
+            {showTable ? 'Show chart' : 'Show table'}
+          </button>
+        </div>
+
+        {!hasSales ? (
+          <p className="empty">No sales in the last 6 months</p>
+        ) : showTable ? (
+          <table>
+            <thead>
+              <tr><th>Month</th><th className="right">Sales</th></tr>
+            </thead>
+            <tbody>
+              {monthly.map((m) => (
+                <tr key={m.title}><td>{m.title}</td><td className="right">{inr(m.total)}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <>
+            <div className="chart-area">
+              <div className="chart-grid">
+                <span><b>{compact(max)}</b></span>
+                <span><b>{compact(max / 2)}</b></span>
+                <span><b>0</b></span>
+              </div>
+              <div className="chart-bars">
+                {monthly.map((m) => {
+                  const pct = (m.total / max) * 100;
+                  return (
+                    <div key={m.title} className="chart-col">
+                      <div className="chart-tip" style={{ bottom: `calc(${pct}% + 8px)` }}>
+                        {m.title}: <b>{inr(m.total)}</b>
+                      </div>
+                      <div className="chart-bar" style={{ height: `${pct}%` }} />
+                    </div>
+                  );
+                })}
               </div>
             </div>
-          </div>
-
-          <p className="muted small-text" style={{ margin: '12px 0 24px' }}>
-            {data.customerCount} customer(s) · {data.draftCount} draft invoice(s) not issued yet
-          </p>
-
-          <div className="dash-lists">
-            <div className="card">
-              <h3 className="card-title">Recent invoices</h3>
-              <InvoiceTable invoices={data.recentInvoices} emptyText="No invoices yet" slug={slug} />
+            <div className="chart-x">
+              {monthly.map((m) => <span key={m.title}>{m.label}</span>)}
             </div>
-            <div className="card">
-              <h3 className="card-title">Overdue — follow up</h3>
-              <InvoiceTable invoices={data.overdueInvoices} emptyText="No overdue invoices" slug={slug} showDue />
-            </div>
-          </div>
-        </>
-      )}
+          </>
+        )}
+      </div>
+
+      {/* ===== Lists ===== */}
+      <div className="dash-lists">
+        <div className="card">
+          <h3 className="card-title">Recent invoices</h3>
+          <InvoiceTable invoices={data.recentInvoices} emptyText="No invoices yet" slug={slug} />
+        </div>
+        <div className="card">
+          <h3 className="card-title">Overdue — follow up</h3>
+          <InvoiceTable invoices={data.overdueInvoices} emptyText="No overdue invoices" slug={slug} showDue />
+        </div>
+      </div>
     </div>
   );
 }

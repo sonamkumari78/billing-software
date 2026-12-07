@@ -1,4 +1,4 @@
-const { Op } = require('sequelize');
+const { Op, fn, col } = require('sequelize');
 const { Invoice, Payment, Customer } = require('../models');
 const { branchFilter } = require('../utils/branchScope');
 
@@ -31,6 +31,20 @@ async function getDashboard(req, res) {
   const OPEN = ['issued', 'partially_paid'];           // customer still owes money
   const overdueWhere = { workspaceId, ...scope, status: OPEN, dueDate: { [Op.lt]: today } };
 
+  // The last 6 months, oldest first (for the chart)
+  const pad = (n) => String(n).padStart(2, '0');
+  const months = [];
+  for (let i = 5; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    months.push({
+      key: `${d.getFullYear()}-${pad(d.getMonth() + 1)}`,
+      label: d.toLocaleString('en-IN', { month: 'short' }),
+      title: d.toLocaleString('en-IN', { month: 'long', year: 'numeric' }),
+    });
+  }
+  const sixMonthsAgo = `${months[0].key}-01`;
+  const monthExpr = fn('DATE_FORMAT', col('invoice_date'), '%Y-%m');
+
   // Payments of a branch = payments made on that branch's invoices
   const paymentWhere = { workspaceId, paymentDate: thisMonth };
   if (branchId) {
@@ -44,6 +58,7 @@ async function getDashboard(req, res) {
     overdueTotal, overduePaid, overdueCount,
     draftCount, customerCount,
     recentInvoices, overdueInvoices,
+    monthlyRows,
   ] = await Promise.all([
     Invoice.sum('grandTotal', { where: { workspaceId, ...scope, status: BILLED, invoiceDate: thisMonth } }),
     Payment.sum('amount', { where: paymentWhere }),
@@ -71,7 +86,20 @@ async function getDashboard(req, res) {
       order: [['dueDate', 'ASC']],
       limit: 5,
     }),
+
+    Invoice.findAll({
+      where: { workspaceId, ...scope, status: BILLED, invoiceDate: { [Op.gte]: sixMonthsAgo } },
+      attributes: [[monthExpr, 'ym'], [fn('SUM', col('grand_total')), 'total']],
+      group: [monthExpr],
+      raw: true,
+    }),
   ]);
+
+  // Sales per month (months with no sales = 0)
+  const monthly = months.map((m) => {
+    const row = monthlyRows.find((r) => r.ym === m.key);
+    return { label: m.label, title: m.title, total: money(row?.total) };
+  });
 
   res.json({
     success: true,
@@ -86,6 +114,7 @@ async function getDashboard(req, res) {
       overdueCount,
       draftCount,
       customerCount,
+      monthly,
       recentInvoices,
       overdueInvoices,
     },

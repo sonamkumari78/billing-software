@@ -12,6 +12,8 @@ const invoices = require('../controllers/invoiceController');
 const payments = require('../controllers/paymentController');
 const dashboard = require('../controllers/dashboardController');
 const branches = require('../controllers/branchController');
+const invoiceTemplate = require('../controllers/invoiceTemplateController');
+const reports = require('../controllers/reportController');
 
 
 const { BusinessProfile, TaxRate, Branch } = require('../models');
@@ -113,6 +115,9 @@ router.delete('/payments/:id', checkPermission('payments', 'delete'), payments.d
 // Dashboard
 router.get('/dashboard', checkPermission('dashboard', 'view'), dashboard.getDashboard);
 
+// Reports
+router.get('/reports', checkPermission('reports', 'view'), reports.getReports);
+
 // Active branches (any member can read — used by the invoice form and user form).
 // Branch staff only get their own branch.
 router.get('/branches/active', async (req, res) => {
@@ -127,5 +132,8 @@ router.get('/branches', checkPermission('settings', 'view'), branches.listBranch
 router.post('/branches', checkPermission('settings', 'edit'), branches.createBranch);
 router.put('/branches/:id', checkPermission('settings', 'edit'), branches.updateBranch);
 router.delete('/branches/:id', checkPermission('settings', 'edit'), branches.deleteBranch);
+// Invoice template
+router.get('/invoice-template', checkPermission('settings', 'view'), invoiceTemplate.getTemplate);
+router.put('/invoice-template', checkPermission('settings', 'edit'), invoiceTemplate.saveTemplate);
 
 module.exports = router;

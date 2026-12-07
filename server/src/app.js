@@ -7,7 +7,7 @@ const app = express();
 
 // Middleware
 app.use(cors());
-app.use(express.json()); // read JSON body
+app.use(express.json({ limit: '3mb' })); // read JSON body (pictures of the invoice template are big)
 
 // Test route
 app.get('/api/v1/health', (req, res) => {
@@ -33,6 +33,9 @@ app.use((req, res) => {
 
 app.use((err, req, res, next) => {
   // Broken JSON in the request body → user's mistake, not a server crash
+    if (err.type === 'entity.too.large') {
+    return res.status(413).json({ success: false, message: 'The picture is too large. Use a smaller one.' });
+  }
   if (err.type === 'entity.parse.failed') {
     return res.status(400).json({ success: false, message: 'Invalid JSON in request body' });
   }
