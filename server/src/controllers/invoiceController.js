@@ -1,4 +1,4 @@
-const { Op } = require('sequelize');
+const { Op, fn, col } = require('sequelize');
 const {
   sequelize, Invoice, InvoiceItem, Customer, Item, BusinessProfile, NumberSeries, Payment, Branch, CreditNote,
 } = require('../models');
@@ -171,9 +171,25 @@ async function listInvoices(req, res) {
   const branches = await Branch.findAll({ where: { workspaceId: req.workspace.id }, attributes: ['id', 'code'] });
   const codeOf = Object.fromEntries(branches.map((b) => [b.id, b.code]));
 
+  // Credit notes per invoice (so the list can show the real balance)
+  const creditOf = {};
+  if (invoices.length) {
+    const creditRows = await CreditNote.findAll({
+      where: { workspaceId: req.workspace.id, invoiceId: invoices.map((i) => i.id) },
+      attributes: [['invoice_id', 'invoiceId'], [fn('SUM', col('grand_total')), 'total']],
+      group: ['invoice_id'],
+      raw: true,
+    });
+    creditRows.forEach((r) => { creditOf[r.invoiceId] = Number(r.total); });
+  }
+
   res.json({
     success: true,
-    data: invoices.map((i) => ({ ...i.toJSON(), branchCode: codeOf[i.branchId] || null })),
+    data: invoices.map((i) => ({
+      ...i.toJSON(),
+      branchCode: codeOf[i.branchId] || null,
+      creditTotal: creditOf[i.id] || 0,
+    })),
   });
 }
 

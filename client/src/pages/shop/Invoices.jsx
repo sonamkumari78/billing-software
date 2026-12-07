@@ -93,7 +93,10 @@ export default function Invoices() {
         <tbody>
           {invoices.map((inv) => {
             const s = invoiceStatus(inv);
-            const balance = inv.status === 'cancelled' ? 0 : Number(inv.grandTotal) - Number(inv.amountPaid);
+            // Balance = invoice total - credit notes - payments (never below 0)
+            const balance = inv.status === 'cancelled'
+              ? 0
+              : Math.max(0, Number(inv.grandTotal) - Number(inv.creditTotal || 0) - Number(inv.amountPaid));
             return (
               <tr key={inv.id} className="clickable-row" onClick={() => navigate(`/w/${slug}/invoices/${inv.id}`)}>
                 <td><b>{inv.number || <span className="muted">Draft</span>}</b></td>
