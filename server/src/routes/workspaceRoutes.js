@@ -14,6 +14,7 @@ const dashboard = require('../controllers/dashboardController');
 const branches = require('../controllers/branchController');
 const invoiceTemplate = require('../controllers/invoiceTemplateController');
 const reports = require('../controllers/reportController');
+const portal = require('../controllers/portalController');
 
 
 const { BusinessProfile, TaxRate, Branch } = require('../models');
@@ -87,6 +88,7 @@ router.get('/customers', checkPermission('customers', 'view'), customers.listCus
 router.post('/customers', checkPermission('customers', 'create'), customers.createCustomer);
 router.put('/customers/:id', checkPermission('customers', 'edit'), customers.updateCustomer);
 router.delete('/customers/:id', checkPermission('customers', 'delete'), customers.deleteCustomer);
+router.post('/customers/:id/portal-access', checkPermission('customers', 'edit'), portal.grantAccess);
 
 // Items
 router.get('/items', checkPermission('items', 'view'), items.listItems);
