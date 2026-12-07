@@ -25,6 +25,10 @@ const Quotation = require('./Quotation');
 const QuotationItem = require('./QuotationItem');
 
 
+const CreditNote = require('./CreditNote');
+const CreditNoteItem = require('./CreditNoteItem');
+
+
 // A workspace has many roles and many members
 Workspace.hasMany(Role, { foreignKey: 'workspaceId' });
 Role.belongsTo(Workspace, { foreignKey: 'workspaceId' });
@@ -115,8 +119,17 @@ Quotation.hasMany(QuotationItem, { foreignKey: 'quotationId', as: 'lines', onDel
 QuotationItem.belongsTo(Quotation, { foreignKey: 'quotationId' });
 
 
+
+// Credit notes
+Workspace.hasMany(CreditNote, { foreignKey: 'workspaceId' });
+CreditNote.belongsTo(Workspace, { foreignKey: 'workspaceId' });
+
+CreditNote.hasMany(CreditNoteItem, { foreignKey: 'creditNoteId', as: 'lines', onDelete: 'CASCADE' });
+CreditNoteItem.belongsTo(CreditNote, { foreignKey: 'creditNoteId' });
+
+
 module.exports = {
   sequelize, User, Workspace, Role, WorkspaceMember, PasswordOtp,
   BusinessProfile, TaxRate, NumberSeries, Customer, Item,
-  Invoice, InvoiceItem, Payment, Branch, InvoiceTemplate,Quotation, QuotationItem,
+  Invoice, InvoiceItem, Payment, Branch, InvoiceTemplate,Quotation, QuotationItem,CreditNote, CreditNoteItem,
 };

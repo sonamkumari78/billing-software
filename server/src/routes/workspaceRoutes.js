@@ -25,6 +25,9 @@ const { getTheme } = require('../config/theme');
 
 const quotations = require('../controllers/quotationController');
 
+
+const creditNotes = require('../controllers/creditNoteController');
+
 // Every shop API: logged in + member of this shop
 router.use(auth, loadWorkspace);
 
@@ -119,6 +122,12 @@ router.put('/quotations/:id', checkPermission('invoices', 'edit'), quotations.up
 router.post('/quotations/:id/status', checkPermission('invoices', 'edit'), quotations.setStatus);
 router.post('/quotations/:id/convert', checkPermission('invoices', 'create'), quotations.convertToInvoice);
 router.delete('/quotations/:id', checkPermission('invoices', 'delete'), quotations.deleteQuotation);
+
+
+router.get('/credit-notes', checkPermission('invoices', 'view'), creditNotes.listCreditNotes);
+router.get('/credit-notes/:id', checkPermission('invoices', 'view'), creditNotes.getCreditNote);
+router.post('/credit-notes', checkPermission('invoices', 'create'), creditNotes.createCreditNote);
+router.get('/invoices/:id/creditable', checkPermission('invoices', 'view'), creditNotes.creditable);
 
 // Payments
 router.get('/payments', checkPermission('payments', 'view'), payments.listPayments);

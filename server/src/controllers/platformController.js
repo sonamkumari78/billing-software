@@ -4,7 +4,7 @@ const bcrypt = require('bcryptjs');
 const {
   sequelize, User, Workspace, Role, WorkspaceMember,
   BusinessProfile, TaxRate, NumberSeries, Customer, Item, Invoice, InvoiceItem, Payment, Branch, InvoiceTemplate,
-  Quotation, QuotationItem,
+  Quotation, QuotationItem, CreditNote, CreditNoteItem,
 } = require('../models');
 const { getTheme, readTheme } = require('../config/theme');
 
@@ -168,6 +168,12 @@ async function deleteWorkspace(req, res) {
     const quotationIds = quotations.map((q) => q.id);
     if (quotationIds.length) await QuotationItem.destroy({ where: { quotationId: quotationIds }, transaction: t });
     await Quotation.destroy({ where: { workspaceId }, transaction: t });
+
+    // Credit notes and their lines
+    const creditNotes = await CreditNote.findAll({ where: { workspaceId }, attributes: ['id'], transaction: t });
+    const creditNoteIds = creditNotes.map((c) => c.id);
+    if (creditNoteIds.length) await CreditNoteItem.destroy({ where: { creditNoteId: creditNoteIds }, transaction: t });
+    await CreditNote.destroy({ where: { workspaceId }, transaction: t });
 
     await Item.destroy({ where: { workspaceId }, transaction: t });
     await Customer.destroy({ where: { workspaceId }, transaction: t });

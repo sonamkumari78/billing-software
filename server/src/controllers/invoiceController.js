@@ -1,6 +1,6 @@
 const { Op } = require('sequelize');
 const {
-  sequelize, Invoice, InvoiceItem, Customer, Item, BusinessProfile, NumberSeries, Payment, Branch,
+  sequelize, Invoice, InvoiceItem, Customer, Item, BusinessProfile, NumberSeries, Payment, Branch, CreditNote,
 } = require('../models');
 const { ensureDefaults } = require('./settingsController');
 const { calculateInvoice, round2 } = require('../utils/gst');
@@ -177,7 +177,7 @@ async function listInvoices(req, res) {
   });
 }
 
-// ---------- GET /w/:slug/invoices/:id  (with lines, payments, branch, template + shop details for printing) ----------
+// ---------- GET /w/:slug/invoices/:id  (with lines, payments, credit notes, branch, template + shop details for printing) ----------
 async function getInvoice(req, res) {
   const invoice = await findInvoice(req, true);
   if (!invoice) return res.status(404).json({ success: false, message: 'Invoice not found' });
@@ -191,12 +191,18 @@ async function getInvoice(req, res) {
     ? await Branch.findOne({ where: { id: invoice.branchId, workspaceId: req.workspace.id } })
     : null;
   const template = await getTemplateFor(req.workspace.id);
+  const creditNotes = await CreditNote.findAll({
+    where: { invoiceId: invoice.id },
+    attributes: ['id', 'number', 'noteDate', 'grandTotal'],
+    order: [['id', 'ASC']],
+  });
 
   res.json({
     success: true,
     data: {
       invoice,
       payments,
+      creditNotes,
       branch: branch ? { ...branch.toJSON(), stateName: stateName(branch.stateCode) } : null,
       template,
       business: profile ? { ...profile.toJSON(), stateName: stateName(profile.stateCode) } : null,
@@ -317,6 +323,9 @@ async function cancelInvoice(req, res) {
   if (Number(invoice.amountPaid) > 0) {
     return res.status(400).json({ success: false, message: 'This invoice has payments. Remove them first.' });
   }
+  if (await CreditNote.count({ where: { invoiceId: invoice.id } }) > 0) {
+    return res.status(400).json({ success: false, message: 'This invoice has credit notes, so it cannot be cancelled.' });
+  }
 
   await invoice.update({ status: 'cancelled' });
   res.json({ success: true, message: `Invoice ${invoice.number} cancelled`, data: invoice });
@@ -339,5 +348,5 @@ async function deleteInvoice(req, res) {
 
 module.exports = {
   listInvoices, getInvoice, createInvoice, updateInvoice,
-  issueInvoice, cancelInvoice, deleteInvoice,readInvoice
+  issueInvoice, cancelInvoice, deleteInvoice, readInvoice,
 };

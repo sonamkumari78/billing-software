@@ -1,5 +1,5 @@
 const { Op } = require('sequelize');
-const { sequelize, Payment, Invoice, NumberSeries } = require('../models');
+const { sequelize, Payment, Invoice, NumberSeries, CreditNote } = require('../models');
 const { ensureDefaults } = require('./settingsController');
 const { round2 } = require('../utils/gst');
 const { clean } = require('../utils/validate');
@@ -37,10 +37,16 @@ async function takeNextNumber(workspaceId, docType, t) {
   return number;
 }
 
-// How much is paid → which status
-function statusFor(invoice, amountPaid) {
+// Total of credit notes made on this invoice
+async function creditOf(invoiceId, t) {
+  return round2(Number(await CreditNote.sum('grandTotal', { where: { invoiceId }, transaction: t })) || 0);
+}
+
+// How much is paid (after credit notes) → which status
+function statusFor(invoice, amountPaid, credit = 0) {
+  const net = round2(Number(invoice.grandTotal) - credit);
   if (amountPaid <= 0) return 'issued';
-  if (amountPaid >= Number(invoice.grandTotal)) return 'paid';
+  if (amountPaid >= net) return 'paid';
   return 'partially_paid';
 }
 
@@ -102,7 +108,8 @@ async function createPayment(req, res) {
         throw fail('Payments can only be recorded for unpaid or partially paid invoices');
       }
 
-      const balance = round2(Number(invoice.grandTotal) - Number(invoice.amountPaid));
+      const credit = await creditOf(invoice.id, t);
+      const balance = round2(Number(invoice.grandTotal) - credit - Number(invoice.amountPaid));
       if (amount > balance) throw fail(`Amount is more than the balance due (₹${balance.toFixed(2)})`);
       if (paymentDate < invoice.invoiceDate) throw fail('Payment date cannot be before the invoice date');
 
@@ -122,7 +129,7 @@ async function createPayment(req, res) {
 
       // Update the invoice: amount paid + status
       const newPaid = round2(Number(invoice.amountPaid) + amount);
-      await invoice.update({ amountPaid: newPaid, status: statusFor(invoice, newPaid) }, { transaction: t });
+      await invoice.update({ amountPaid: newPaid, status: statusFor(invoice, newPaid, credit) }, { transaction: t });
 
       return created;
     });
@@ -144,10 +151,11 @@ async function deletePayment(req, res) {
       if (!payment) throw fail('Payment not found', 404);
 
       const invoice = await Invoice.findOne({ where: { id: payment.invoiceId }, transaction: t, lock: t.LOCK.UPDATE });
+      const credit = await creditOf(invoice.id, t);
       const newPaid = round2(Math.max(0, Number(invoice.amountPaid) - Number(payment.amount)));
       await invoice.update({
         amountPaid: newPaid,
-        status: invoice.status === 'cancelled' ? 'cancelled' : statusFor(invoice, newPaid),
+        status: invoice.status === 'cancelled' ? 'cancelled' : statusFor(invoice, newPaid, credit),
       }, { transaction: t });
 
       await payment.destroy({ transaction: t });
