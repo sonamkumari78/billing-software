@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { ArrowLeft, Printer, Pencil, Send, Ban, Trash2, Wallet } from 'lucide-react';
+import { ArrowLeft, Printer, Pencil, Send, Ban, Trash2, Wallet, Download } from 'lucide-react';
 import api from '../../api/axios';
 import { useShop } from '../../context/ShopContext';
 import PaymentModal from '../../components/PaymentModal';
 import { inr, formatDate, invoiceStatus, amountInWords, modeLabel } from '../../utils/format';
+import { downloadElementAsPdf } from '../../utils/pdf';
 
 const CONFIRM = {
   issue: 'Issue this invoice? It will get a number and can no longer be edited.',
@@ -22,6 +23,8 @@ export default function InvoiceView() {
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [showPay, setShowPay] = useState(false);
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const sheetRef = useRef(null);
 
   async function load() {
     try {
@@ -88,6 +91,17 @@ export default function InvoiceView() {
   const branchAddress = branch ? [branch.address, branch.city, branch.stateName].filter(Boolean).join(', ') : '';
   const canPay = ['issued', 'partially_paid'].includes(inv.status) && can('payments', 'create');
 
+  async function downloadPdf() {
+    setPdfBusy(true);
+    try {
+      await downloadElementAsPdf(sheetRef.current, `${inv.number || 'draft-invoice'}.pdf`);
+    } catch (err) {
+      setError('Could not create the PDF. Use Print / PDF instead.');
+    } finally {
+      setPdfBusy(false);
+    }
+  }
+
   return (
     <div>
       {/* Buttons — hidden when printing */}
@@ -109,7 +123,10 @@ export default function InvoiceView() {
           {canPay && (
             <button onClick={() => setShowPay(true)}><Wallet size={16} /> Record payment</button>
           )}
-          <button className="secondary" onClick={() => window.print()}><Printer size={16} /> Print / PDF</button>
+          <button disabled={pdfBusy} onClick={downloadPdf}>
+            <Download size={16} /> {pdfBusy ? 'Preparing...' : 'Download PDF'}
+          </button>
+          <button className="secondary" onClick={() => window.print()}><Printer size={16} /> Print</button>
         </div>
       </div>
 
@@ -117,7 +134,7 @@ export default function InvoiceView() {
       {message && <div className="success no-print" style={{ marginBottom: 16 }}>{message}</div>}
 
       {/* ===== The invoice paper (look comes from the company's template) ===== */}
-      <div className={`invoice-sheet tpl-${layout}`}>
+      <div ref={sheetRef} className={`invoice-sheet tpl-${layout}`}>
         {tpl.headerImage && <img src={tpl.headerImage} alt="" className="inv-banner" />}
 
         <div className="inv-head">

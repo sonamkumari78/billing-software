@@ -1,14 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { ArrowLeft, Printer } from 'lucide-react';
+import { ArrowLeft, Printer, Download } from 'lucide-react';
 import api from '../../api/axios';
 import { applyTheme, resetTheme } from '../../utils/theme';
 import { inr, formatDate, invoiceStatus, amountInWords, modeLabel } from '../../utils/format';
+import { downloadElementAsPdf } from '../../utils/pdf';
 
 export default function PortalInvoice() {
   const { slug, id } = useParams();
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const sheetRef = useRef(null);
 
   useEffect(() => {
     api.get(`/portal/${slug}/invoices/${id}`)
@@ -32,16 +35,32 @@ export default function PortalInvoice() {
   const bizAddress = [biz?.address, biz?.city, biz?.stateName, biz?.pincode].filter(Boolean).join(', ');
   const branchAddress = branch ? [branch.address, branch.city, branch.stateName].filter(Boolean).join(', ') : '';
 
+  async function downloadPdf() {
+    setPdfBusy(true);
+    try {
+      await downloadElementAsPdf(sheetRef.current, `${inv.number || 'invoice'}.pdf`);
+    } catch (err) {
+      setError('Could not create the PDF. Use Print instead.');
+    } finally {
+      setPdfBusy(false);
+    }
+  }
+
   return (
     <div className="portal-wrap">
       <div className="topbar no-print">
         <Link to={`/portal/${slug}`} className="link back-link"><ArrowLeft size={16} /> Back to my invoices</Link>
         <div>
-          <button className="secondary" onClick={() => window.print()}><Printer size={16} /> Print / PDF</button>
+          <button disabled={pdfBusy} onClick={downloadPdf}>
+            <Download size={16} /> {pdfBusy ? 'Preparing...' : 'Download PDF'}
+          </button>
+          <button className="secondary" onClick={() => window.print()}><Printer size={16} /> Print</button>
         </div>
       </div>
 
-      <div className={`invoice-sheet tpl-${layout}`}>
+      {error && <div className="error no-print" style={{ marginBottom: 16 }}>{error}</div>}
+
+      <div ref={sheetRef} className={`invoice-sheet tpl-${layout}`}>
         {tpl.headerImage && <img src={tpl.headerImage} alt="" className="inv-banner" />}
 
         <div className="inv-head">
