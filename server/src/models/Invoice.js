@@ -16,6 +16,7 @@ const Invoice = sequelize.define('Invoice', {
 
   customerId: { type: DataTypes.INTEGER, allowNull: false },
   // Copy of the customer at billing time — editing the customer later won't change old invoices
+  branchId: { type: DataTypes.INTEGER, allowNull: true },   // which branch made this invoice (NULL = head office)
   customerName: { type: DataTypes.STRING(150), allowNull: false },
   customerGstin: { type: DataTypes.STRING(15) },
   customerAddress: { type: DataTypes.STRING(255) },

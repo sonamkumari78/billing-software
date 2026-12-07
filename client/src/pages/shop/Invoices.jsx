@@ -17,7 +17,7 @@ const FILTERS = [
 export default function Invoices() {
   const { slug } = useParams();
   const navigate = useNavigate();
-  const { can } = useShop();
+  const { can, branches, branchId } = useShop();
 
   const [invoices, setInvoices] = useState([]);
   const [status, setStatus] = useState('');
@@ -25,12 +25,17 @@ export default function Invoices() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  // Reload when filter or search changes (search waits 300 ms)
+  const showBranch = branches.length > 0;
+  const branchName = branches.find((b) => String(b.id) === String(branchId))?.name;
+
+  // Reload when filter, search or branch changes (search waits 300 ms)
   useEffect(() => {
     const timer = setTimeout(async () => {
       setLoading(true);
       try {
-        const res = await api.get(`/w/${slug}/invoices`, { params: { status, q: search } });
+        const res = await api.get(`/w/${slug}/invoices`, {
+          params: { status, q: search, branchId: branchId || undefined },
+        });
         setInvoices(res.data.data);
         setError('');
       } catch (err) {
@@ -40,14 +45,16 @@ export default function Invoices() {
       }
     }, 300);
     return () => clearTimeout(timer);
-  }, [slug, status, search]);
+  }, [slug, status, search, branchId]);
 
   return (
     <div>
       <div className="topbar">
         <div style={{ display: 'block' }}>
           <h2>Invoices</h2>
-          <p className="muted small-text">{invoices.length} invoice(s)</p>
+          <p className="muted small-text">
+            {invoices.length} invoice(s){showBranch && ` · ${branchName ? `Branch: ${branchName}` : 'All branches'}`}
+          </p>
         </div>
         <div>
           <div className="search-box">
@@ -74,6 +81,7 @@ export default function Invoices() {
         <thead>
           <tr>
             <th>Invoice #</th>
+            {showBranch && <th>Branch</th>}
             <th>Customer</th>
             <th>Date</th>
             <th>Due date</th>
@@ -89,6 +97,7 @@ export default function Invoices() {
             return (
               <tr key={inv.id} className="clickable-row" onClick={() => navigate(`/w/${slug}/invoices/${inv.id}`)}>
                 <td><b>{inv.number || <span className="muted">Draft</span>}</b></td>
+                {showBranch && <td>{inv.branchCode ? <span className="badge goods">{inv.branchCode}</span> : '-'}</td>}
                 <td>{inv.customerName}</td>
                 <td>{formatDate(inv.invoiceDate)}</td>
                 <td>{formatDate(inv.dueDate)}</td>
@@ -99,7 +108,7 @@ export default function Invoices() {
             );
           })}
           {!loading && invoices.length === 0 && (
-            <tr><td colSpan={7} className="empty">No invoices here yet.</td></tr>
+            <tr><td colSpan={showBranch ? 8 : 7} className="empty">No invoices here yet.</td></tr>
           )}
         </tbody>
       </table>

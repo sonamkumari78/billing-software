@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useParams, useNavigate, useLocation, Link, Navigate } from 'react-router-dom';
+
 import {
   LayoutDashboard, Users, Package, FileText, Wallet,
-  BarChart3, UserCog, KeyRound, Settings, LogOut, ArrowLeftRight, ShieldX,
+  BarChart3, UserCog, KeyRound, Settings, LogOut, ArrowLeftRight, ShieldX, Store,
 } from 'lucide-react';
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
@@ -16,6 +17,7 @@ const MENU = [
   { to: 'items',     label: 'Items',     area: 'items',     icon: Package },
   { to: 'invoices',  label: 'Invoices',  area: 'invoices',  icon: FileText },
   { to: 'payments',  label: 'Payments',  area: 'payments',  icon: Wallet },
+  { to: 'branches',  label: 'Branches',  area: 'settings',  icon: Store },
   { to: 'reports',   label: 'Reports',   area: 'reports',   icon: BarChart3 },
   { to: 'users',     label: 'Users',     area: 'users',     icon: UserCog },
   { to: 'roles',     label: 'Roles',     area: 'roles',     icon: KeyRound },
@@ -31,6 +33,12 @@ export default function ShopLayout() {
   const [shop, setShop] = useState(null); // { workspace, role }
   const [error, setError] = useState('');
 
+  // Branches: the list, the branch I am locked to (staff), and the branch chosen in the switcher
+  const [branches, setBranches] = useState([]);
+  const [lockedBranchId, setLockedBranchId] = useState(null);
+  const [branchId, setBranchIdState] = useState(''); // '' = all branches
+  const [branchReady, setBranchReady] = useState(false);
+
   // Load "who am I in this shop" every time the shop changes
   useEffect(() => {
     setShop(null);
@@ -39,6 +47,30 @@ export default function ShopLayout() {
       .then((res) => setShop(res.data.data))
       .catch((err) => setError(err.response?.data?.message || 'Cannot open this workspace'));
   }, [slug]);
+
+  // Load the branches of this shop
+  useEffect(() => {
+    setBranchReady(false);
+    setBranches([]);
+    setLockedBranchId(null);
+    api.get(`/w/${slug}/branches/active`)
+      .then((res) => {
+        const { branches: list, lockedBranchId: locked } = res.data.data;
+        setBranches(list);
+        setLockedBranchId(locked);
+
+        const saved = localStorage.getItem(`branch-${slug}`) || '';
+        if (locked) setBranchIdState(String(locked));
+        else setBranchIdState(list.some((b) => String(b.id) === saved) ? saved : '');
+      })
+      .catch(() => {})
+      .finally(() => setBranchReady(true));
+  }, [slug]);
+
+  function setBranchId(value) {
+    setBranchIdState(value);
+    localStorage.setItem(`branch-${slug}`, value);
+  }
 
   // Paint the whole app in this shop's look (colors, font, corners)
   const themeKey = JSON.stringify(shop?.workspace?.theme || null);
@@ -59,7 +91,7 @@ export default function ShopLayout() {
 
   function handleLogout() {
     logout();
-    navigate('/login');
+    navigate(`/login/${slug}`);
   }
 
   // Could not open the shop (suspended / not a member / wrong link)
@@ -76,7 +108,7 @@ export default function ShopLayout() {
   }
 
   // Still loading
-  if (!shop) {
+  if (!shop || !branchReady) {
     return (
       <div className="center-page">
         <p className="muted">Loading...</p>
@@ -108,7 +140,18 @@ export default function ShopLayout() {
   }
 
   return (
-    <ShopContext.Provider value={{ workspace: shop.workspace, role: shop.role, can, reload: () => setShop({ ...shop }) }}>
+    <ShopContext.Provider
+      value={{
+        workspace: shop.workspace,
+        role: shop.role,
+        can,
+        reload: () => setShop({ ...shop }),
+        branches,
+        branchId,
+        setBranchId,
+        lockedBranchId,
+      }}
+    >
       <div className="shop-layout">
         {/* ---------- LEFT SIDEBAR ---------- */}
         <aside className="sidebar">
@@ -125,6 +168,23 @@ export default function ShopLayout() {
             )}
             <h3>{shop.workspace.name}</h3>
           </div>
+
+          {/* Branch switcher */}
+          {branches.length > 0 && (
+            <div className="branch-box">
+              <div className="nav-section" style={{ padding: 0 }}>Branch</div>
+              {lockedBranchId ? (
+                <div className="branch-locked"><Store size={14} /> {branches[0]?.name}</div>
+              ) : (
+                <select value={branchId} onChange={(e) => setBranchId(e.target.value)}>
+                  <option value="">All branches</option>
+                  {branches.map((b) => (
+                    <option key={b.id} value={b.id}>{b.name} ({b.code})</option>
+                  ))}
+                </select>
+              )}
+            </div>
+          )}
 
           <nav>
             <div className="nav-section">Menu</div>

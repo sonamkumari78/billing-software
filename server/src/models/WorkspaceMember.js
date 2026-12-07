@@ -6,6 +6,7 @@ const WorkspaceMember = sequelize.define('WorkspaceMember', {
   workspaceId: { type: DataTypes.INTEGER, allowNull: false },
   userId: { type: DataTypes.INTEGER, allowNull: false },
   roleId: { type: DataTypes.INTEGER, allowNull: false },
+  branchId: { type: DataTypes.INTEGER, allowNull: true },   // NULL = can work in all branches
   status: { type: DataTypes.ENUM('active', 'inactive'), defaultValue: 'active' },
 }, {
   tableName: 'workspace_members',

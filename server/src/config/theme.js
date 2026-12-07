@@ -1,6 +1,9 @@
-// What a workspace's look can contain. Keep the FONTS list the same as client/src/utils/theme.js
-const FONTS = ['Inter', 'Poppins', 'Roboto', 'Montserrat', 'Open Sans', 'Lato', 'Nunito', 'Raleway', 'Playfair Display', 'Merriweather'];
+// What a workspace's look can contain.
+const { isKnownFont } = require('./fonts');
+
 const FONT_SIZES = [13, 14, 15, 16];
+const FONT_WEIGHTS = [300, 400, 500, 600, 700];
+const FONT_STYLES = ['normal', 'italic'];
 const RADIUS = [0, 4, 8, 12, 16];
 
 const COLOR_REGEX = /^#[0-9a-fA-F]{6}$/;        // #e23744
@@ -11,6 +14,8 @@ const DEFAULT_THEME = {
   sidebarColor: '#0f172a',
   backgroundColor: '#f8fafc',
   fontFamily: 'Inter',
+  fontWeight: 400,
+  fontStyle: 'normal',
   fontSize: 14,
   radius: 8,
   logoUrl: '',
@@ -45,8 +50,18 @@ function readTheme(input, current) {
   }
 
   if (input.fontFamily !== undefined) {
-    if (!FONTS.includes(input.fontFamily)) return { error: 'Font is not in the list' };
+    if (!isKnownFont(input.fontFamily)) return { error: 'Font is not in the list' };
     theme.fontFamily = input.fontFamily;
+  }
+
+  if (input.fontWeight !== undefined) {
+    if (!FONT_WEIGHTS.includes(Number(input.fontWeight))) return { error: 'Font weight must be 300, 400, 500, 600 or 700' };
+    theme.fontWeight = Number(input.fontWeight);
+  }
+
+  if (input.fontStyle !== undefined) {
+    if (!FONT_STYLES.includes(input.fontStyle)) return { error: 'Font style must be normal or italic' };
+    theme.fontStyle = input.fontStyle;
   }
 
   if (input.fontSize !== undefined) {
@@ -70,4 +85,4 @@ function readTheme(input, current) {
   return { theme };
 }
 
-module.exports = { DEFAULT_THEME, FONTS, getTheme, readTheme };
+module.exports = { DEFAULT_THEME, getTheme, readTheme };

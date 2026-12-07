@@ -1,11 +1,12 @@
-// Keep the FONTS list the same as server/src/config/theme.js
-export const FONTS = ['Inter', 'Poppins', 'Roboto', 'Montserrat', 'Open Sans', 'Lato', 'Nunito', 'Raleway', 'Playfair Display', 'Merriweather'];
+import { getFontCatalogue } from './fonts';
 
 export const DEFAULT_THEME = {
   brandColor: '#4f46e5',
   sidebarColor: '#0f172a',
   backgroundColor: '#f8fafc',
   fontFamily: 'Inter',
+  fontWeight: 400,
+  fontStyle: 'normal',
   fontSize: 14,
   radius: 8,
   logoUrl: '',
@@ -13,7 +14,7 @@ export const DEFAULT_THEME = {
 
 const VARS = [
   '--primary', '--primary-dark', '--primary-soft', '--on-primary', '--sidebar', '--bg',
-  '--font-family', '--font-size', '--radius', '--radius-lg',
+  '--font-family', '--font-weight', '--font-style', '--font-size', '--radius', '--radius-lg',
   '--sidebar-text', '--sidebar-strong', '--sidebar-muted', '--sidebar-hover', '--sidebar-border',
 ];
 
@@ -39,15 +40,35 @@ export function isLight(hex) {
   return 0.299 * r + 0.587 * g + 0.114 * b > 160;
 }
 
-// Load a Google Font once ("Inter" is already loaded by index.css)
-export function loadFont(name) {
-  if (!name || name === 'Inter') return;
-  const id = `font-${name.replace(/ /g, '-')}`;
-  if (document.getElementById(id)) return;
+// Build the Google Fonts link, asking only for weights/styles the font really has
+function fontUrl(name, meta, italic) {
+  const family = encodeURIComponent(name).replace(/%20/g, '+');
+  const base = `https://fonts.googleapis.com/css2?family=${family}`;
+  if (!meta || !meta.weights?.length) return `${base}&display=swap`;
+
+  const wanted = [300, 400, 500, 600, 700].filter((w) => meta.weights.includes(w));
+  const weights = wanted.length ? wanted : [meta.weights[0]];
+
+  if (italic && meta.styles.includes('italic')) {
+    const tuples = [0, 1].flatMap((i) => weights.map((w) => `${i},${w}`));
+    return `${base}:ital,wght@${tuples.join(';')}&display=swap`;
+  }
+  return `${base}:wght@${weights.join(';')}&display=swap`;
+}
+
+// Load a Google Font (once per font + italic choice)
+const loaded = new Set();
+export async function loadFont(name, italic = false) {
+  if (!name) return;
+  const key = `${name}|${italic ? 'i' : 'n'}`;
+  if (loaded.has(key)) return;
+  loaded.add(key);
+
+  const list = await getFontCatalogue();
+  const meta = list.find((f) => f.family === name);
   const link = document.createElement('link');
-  link.id = id;
   link.rel = 'stylesheet';
-  link.href = `https://fonts.googleapis.com/css2?family=${name.replace(/ /g, '+')}:wght@400;500;600;700&display=swap`;
+  link.href = fontUrl(name, meta, italic);
   document.head.appendChild(link);
 }
 
@@ -56,7 +77,7 @@ export function applyTheme(theme) {
   const t = { ...DEFAULT_THEME, ...theme };
   const style = document.documentElement.style;
 
-  loadFont(t.fontFamily);
+  loadFont(t.fontFamily, t.fontStyle === 'italic');
 
   style.setProperty('--primary', t.brandColor);
   style.setProperty('--primary-dark', mix(t.brandColor, '#000000', 0.15));
@@ -65,6 +86,8 @@ export function applyTheme(theme) {
   style.setProperty('--bg', t.backgroundColor);
 
   style.setProperty('--font-family', `'${t.fontFamily}', system-ui, 'Segoe UI', sans-serif`);
+  style.setProperty('--font-weight', String(t.fontWeight));
+  style.setProperty('--font-style', t.fontStyle);
   style.setProperty('--font-size', `${t.fontSize}px`);
   style.setProperty('--radius', `${t.radius}px`);
   style.setProperty('--radius-lg', `${Math.round(t.radius * 1.5)}px`);

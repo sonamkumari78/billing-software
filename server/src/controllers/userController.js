@@ -1,5 +1,5 @@
 const bcrypt = require('bcryptjs');
-const { User, Role, WorkspaceMember } = require('../models');
+const { User, Role, WorkspaceMember, Branch } = require('../models');
 
 // Count active admins in this shop (to never leave a shop without an admin)
 async function countActiveAdmins(workspaceId) {
@@ -28,6 +28,9 @@ async function listUsers(req, res) {
     order: [['id', 'ASC']],
   });
 
+  const branches = await Branch.findAll({ where: { workspaceId: req.workspace.id }, attributes: ['id', 'name', 'code'] });
+  const branchOf = Object.fromEntries(branches.map((b) => [b.id, b]));
+
   res.json({
     success: true,
     data: members.map((m) => ({
@@ -38,6 +41,8 @@ async function listUsers(req, res) {
       roleId: m.Role.id,
       roleName: m.Role.name,
       isAdmin: m.Role.isAdmin,
+      branchId: m.branchId,
+      branchName: m.branchId ? branchOf[m.branchId]?.name || '-' : 'All branches',
       status: m.status,
       isMe: m.User.id === req.user.id,
     })),
@@ -46,7 +51,7 @@ async function listUsers(req, res) {
 
 // POST /w/:slug/users
 async function addUser(req, res) {
-  const { name, email, password, roleId } = req.body || {};
+  const { name, email, password, roleId, branchId: wantedBranch } = req.body || {};
 
   // 1. CHECK
   if (!name || !email || !roleId) {
@@ -57,6 +62,14 @@ async function addUser(req, res) {
   const role = await Role.findOne({ where: { id: roleId, workspaceId: req.workspace.id } });
   if (!role) {
     return res.status(400).json({ success: false, message: 'Invalid role' });
+  }
+
+  // 2b. Branch (optional). Admins always work in all branches.
+  let branchId = null;
+  if (!role.isAdmin && wantedBranch) {
+    const branch = await Branch.findOne({ where: { id: wantedBranch, workspaceId: req.workspace.id, isActive: true } });
+    if (!branch) return res.status(400).json({ success: false, message: 'Invalid branch' });
+    branchId = branch.id;
   }
 
   // 3. Find or create the user account
@@ -75,20 +88,23 @@ async function addUser(req, res) {
   }
 
   // 5. Add to the shop
-  const member = await WorkspaceMember.create({ workspaceId: req.workspace.id, userId: user.id, roleId: role.id });
+  const member = await WorkspaceMember.create({
+    workspaceId: req.workspace.id, userId: user.id, roleId: role.id, branchId,
+  });
 
   res.status(201).json({ success: true, message: 'User added', data: { memberId: member.id } });
 }
 
-// PUT /w/:slug/users/:memberId   body: { roleId } and/or { status }
+// PUT /w/:slug/users/:memberId   body: { roleId } and/or { status } and/or { branchId }
 async function updateUser(req, res) {
-  const { roleId, status } = req.body || {};
+  const { roleId, status, branchId } = req.body || {};
   const member = await findMember(req);
   if (!member) {
     return res.status(404).json({ success: false, message: 'User not found in this business' });
   }
 
   const isMe = member.userId === req.user.id;
+  let newRole = null;
 
   // Change role
   if (roleId) {
@@ -100,7 +116,22 @@ async function updateUser(req, res) {
       return res.status(400).json({ success: false, message: 'A business must have at least one Admin' });
     }
     member.roleId = role.id;
+    newRole = role;
   }
+
+  // Change branch ("" or null = all branches)
+  if (branchId !== undefined) {
+    if (branchId === null || branchId === '') {
+      member.branchId = null;
+    } else {
+      const branch = await Branch.findOne({ where: { id: branchId, workspaceId: req.workspace.id, isActive: true } });
+      if (!branch) return res.status(400).json({ success: false, message: 'Invalid branch' });
+      member.branchId = branch.id;
+    }
+  }
+
+  // Admins always work in every branch
+  if ((newRole || member.Role).isAdmin) member.branchId = null;
 
   // Activate / deactivate
   if (status) {

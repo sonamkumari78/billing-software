@@ -17,12 +17,14 @@ import Invoices from './pages/shop/Invoices';
 import InvoiceForm from './pages/shop/InvoiceForm';
 import InvoiceView from './pages/shop/InvoiceView';
 import Payments from './pages/shop/Payments';
+import Branches from './pages/shop/Branches';
 
 
 export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
+      <Route path="/login/:slug" element={<Login />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
 
       {/* Super Admin pages */}
@@ -47,6 +49,7 @@ export default function App() {
         <Route path="invoices/:id" element={<InvoiceView />} />
         <Route path="invoices/:id/edit" element={<InvoiceForm />} />
         <Route path="payments" element={<Payments />} />
+        <Route path="branches" element={<Branches />} />
       </Route>
 
       <Route path="*" element={<Navigate to="/login" replace />} />

@@ -18,6 +18,8 @@ app.get('/api/v1/health', (req, res) => {
 // Routes
 app.use('/api/v1/auth', require('./routes/authRoutes'));
 app.use('/api/v1/platform', require('./routes/platformRoutes'));
+app.use('/api/v1/public', require('./routes/publicRoutes'));
+require('./config/fonts').startFontRefresh();
 
 app.use('/api/v1/w/:slug', require('./routes/workspaceRoutes'));
 

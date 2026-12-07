@@ -17,7 +17,7 @@ export default function InvoiceView() {
   const navigate = useNavigate();
   const { can } = useShop();
 
-  const [data, setData] = useState(null); // { invoice, payments, business, placeOfSupplyName }
+  const [data, setData] = useState(null); // { invoice, payments, branch, business, placeOfSupplyName }
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -77,11 +77,12 @@ export default function InvoiceView() {
 
   if (!data) return <p className="muted">{error || 'Loading...'}</p>;
 
-  const { invoice: inv, payments = [], business: biz, placeOfSupplyName } = data;
+  const { invoice: inv, payments = [], branch, business: biz, placeOfSupplyName } = data;
   const status = invoiceStatus(inv);
   const paid = Number(inv.amountPaid);
   const balance = Number(inv.grandTotal) - paid;
   const bizAddress = [biz?.address, biz?.city, biz?.stateName, biz?.pincode].filter(Boolean).join(', ');
+  const branchAddress = branch ? [branch.address, branch.city, branch.stateName].filter(Boolean).join(', ') : '';
   const canPay = ['issued', 'partially_paid'].includes(inv.status) && can('payments', 'create');
 
   return (
@@ -121,6 +122,16 @@ export default function InvoiceView() {
             {biz?.gstin && <div><b>GSTIN:</b> {biz.gstin}</div>}
             {(biz?.phone || biz?.email) && (
               <div className="muted small-text">{[biz.phone, biz.email].filter(Boolean).join(' · ')}</div>
+            )}
+
+            {/* Branch that issued this invoice */}
+            {branch && (
+              <div style={{ marginTop: 8 }}>
+                <b>Branch:</b> {branch.name} ({branch.code})
+                {branchAddress && <div className="muted small-text">{branchAddress}</div>}
+                {branch.phone && <div className="muted small-text">{branch.phone}</div>}
+                {branch.gstin && <div><b>Branch GSTIN:</b> {branch.gstin}</div>}
+              </div>
             )}
           </div>
           <div className="inv-title">

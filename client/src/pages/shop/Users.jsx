@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react';
 import api from '../../api/axios';
 import { useShop } from '../../context/ShopContext';
 
-const EMPTY = { name: '', email: '', password: '', roleId: '' };
+const EMPTY = { name: '', email: '', password: '', roleId: '', branchId: '' };
 
 export default function Users() {
-  const { workspace, can } = useShop();
+  const { workspace, can, branches } = useShop();
   const base = `/w/${workspace.slug}`;
 
   const [users, setUsers] = useState([]);
@@ -53,6 +53,10 @@ export default function Users() {
     run(() => api.put(`${base}/users/${u.memberId}`, { roleId }), `Role changed for ${u.name} ✅`);
   }
 
+  function changeBranch(u, branchId) {
+    run(() => api.put(`${base}/users/${u.memberId}`, { branchId }), `Branch changed for ${u.name} ✅`);
+  }
+
   function toggleStatus(u) {
     const status = u.status === 'active' ? 'inactive' : 'active';
     run(() => api.put(`${base}/users/${u.memberId}`, { status }), `${u.name} is now ${status}`);
@@ -62,6 +66,9 @@ export default function Users() {
     if (!window.confirm(`Remove ${u.name} from ${workspace.name}?`)) return;
     run(() => api.delete(`${base}/users/${u.memberId}`), `${u.name} removed`);
   }
+
+  const hasBranches = branches.length > 0;
+  const chosenRole = roles.find((r) => String(r.id) === String(form.roleId));
 
   return (
     <div>
@@ -94,6 +101,17 @@ export default function Users() {
             {roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
           </select>
 
+          {hasBranches && !chosenRole?.isAdmin && (
+            <>
+              <label>Branch</label>
+              <select name="branchId" value={form.branchId} onChange={handleChange}>
+                <option value="">All branches</option>
+                {branches.map((b) => <option key={b.id} value={b.id}>{b.name} ({b.code})</option>)}
+              </select>
+              <p className="muted small-text">The user will only see this branch's invoices and numbers.</p>
+            </>
+          )}
+
           <button type="submit">Add user</button>
         </form>
       )}
@@ -101,7 +119,11 @@ export default function Users() {
       {/* Users table */}
       <table>
         <thead>
-          <tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Actions</th></tr>
+          <tr>
+            <th>Name</th><th>Email</th><th>Role</th>
+            {hasBranches && <th>Branch</th>}
+            <th>Status</th><th>Actions</th>
+          </tr>
         </thead>
         <tbody>
           {users.map((u) => (
@@ -117,6 +139,18 @@ export default function Users() {
                   u.roleName
                 )}
               </td>
+              {hasBranches && (
+                <td>
+                  {can('users', 'edit') && !u.isMe && !u.isAdmin ? (
+                    <select value={u.branchId || ''} onChange={(e) => changeBranch(u, e.target.value)}>
+                      <option value="">All branches</option>
+                      {branches.map((b) => <option key={b.id} value={b.id}>{b.name} ({b.code})</option>)}
+                    </select>
+                  ) : (
+                    u.branchName
+                  )}
+                </td>
+              )}
               <td><span className={`badge ${u.status === 'active' ? 'active' : 'suspended'}`}>{u.status}</span></td>
               <td>
                 {!u.isMe && (

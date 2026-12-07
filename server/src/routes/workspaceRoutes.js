@@ -11,9 +11,12 @@ const items = require('../controllers/itemController');
 const invoices = require('../controllers/invoiceController');
 const payments = require('../controllers/paymentController');
 const dashboard = require('../controllers/dashboardController');
+const branches = require('../controllers/branchController');
 
-const { BusinessProfile, TaxRate } = require('../models');
+
+const { BusinessProfile, TaxRate, Branch } = require('../models');
 const { STATES } = require('../config/states');
+
 const { getTheme } = require('../config/theme');
 
 // Every shop API: logged in + member of this shop
@@ -109,5 +112,20 @@ router.delete('/payments/:id', checkPermission('payments', 'delete'), payments.d
 
 // Dashboard
 router.get('/dashboard', checkPermission('dashboard', 'view'), dashboard.getDashboard);
+
+// Active branches (any member can read — used by the invoice form and user form).
+// Branch staff only get their own branch.
+router.get('/branches/active', async (req, res) => {
+  const where = { workspaceId: req.workspace.id, isActive: true };
+  if (req.member.branchId) where.id = req.member.branchId;
+
+  const branches = await Branch.findAll({ where, attributes: ['id', 'name', 'code'], order: [['name', 'ASC']] });
+  res.json({ success: true, data: { branches, lockedBranchId: req.member.branchId || null } });
+});
+// Branches (uses the Settings permission)
+router.get('/branches', checkPermission('settings', 'view'), branches.listBranches);
+router.post('/branches', checkPermission('settings', 'edit'), branches.createBranch);
+router.put('/branches/:id', checkPermission('settings', 'edit'), branches.updateBranch);
+router.delete('/branches/:id', checkPermission('settings', 'edit'), branches.deleteBranch);
 
 module.exports = router;

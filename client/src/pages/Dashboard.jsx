@@ -43,15 +43,18 @@ function InvoiceTable({ invoices, emptyText, slug, showDue }) {
 export default function Dashboard() {
   const { slug } = useParams();
   const navigate = useNavigate();
-  const { workspace, role, can } = useShop();
+  const { workspace, role, can, branches, branchId } = useShop();
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
 
+  // Reload when the shop or the selected branch changes
   useEffect(() => {
-    api.get(`/w/${slug}/dashboard`)
+    api.get(`/w/${slug}/dashboard`, { params: { branchId: branchId || undefined } })
       .then((res) => setData(res.data.data))
       .catch((err) => setError(err.response?.data?.message || 'Cannot load dashboard'));
-  }, [slug]);
+  }, [slug, branchId]);
+
+  const branchName = branches.find((b) => String(b.id) === String(branchId))?.name;
 
   return (
     <div>
@@ -61,6 +64,7 @@ export default function Dashboard() {
           <p className="muted small-text">
             Welcome to <b>{workspace.name}</b> · Your role: <b>{role.name}</b>
             {data && <> · {data.monthLabel}</>}
+            {branches.length > 0 && <> · <b>{branchName || 'All branches'}</b></>}
           </p>
         </div>
         {can('invoices', 'create') && (

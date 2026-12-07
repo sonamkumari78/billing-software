@@ -3,6 +3,7 @@ import { useNavigate, useParams, Link } from 'react-router-dom';
 import { Plus, Trash2, ArrowLeft } from 'lucide-react';
 import api from '../../api/axios';
 import SearchSelect from '../../components/SearchSelect';
+import { useShop } from '../../context/ShopContext';
 import { inr, today, addDays } from '../../utils/format';
 import { calculateInvoice } from '../../utils/gst';
 
@@ -12,12 +13,20 @@ export default function InvoiceForm() {
   const { slug, id } = useParams(); // id exists → editing a draft
   const navigate = useNavigate();
   const isEdit = Boolean(id);
+  const { branches, branchId: activeBranch, lockedBranchId } = useShop();
+
+  // Branch to start with: my locked branch, else the one chosen in the sidebar, else the only branch
+  const startBranch = lockedBranchId
+    ? String(lockedBranchId)
+    : (activeBranch || (branches.length === 1 ? String(branches[0].id) : ''));
 
   const [customers, setCustomers] = useState([]);
   const [items, setItems] = useState([]);
   const [taxRates, setTaxRates] = useState([]);
   const [shopState, setShopState] = useState('');
-  const [form, setForm] = useState({ customerId: '', invoiceDate: today(), dueDate: addDays(today(), 15), notes: '' });
+  const [form, setForm] = useState({
+    customerId: '', branchId: startBranch, invoiceDate: today(), dueDate: addDays(today(), 15), notes: '',
+  });
   const [lines, setLines] = useState([{ ...NEW_LINE }]);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -47,6 +56,7 @@ export default function InvoiceForm() {
           }
           setForm({
             customerId: inv.customerId,
+            branchId: inv.branchId ? String(inv.branchId) : startBranch,
             invoiceDate: inv.invoiceDate,
             dueDate: inv.dueDate || '',
             notes: inv.notes || '',
@@ -121,6 +131,11 @@ export default function InvoiceForm() {
     // Check in the browser first (quick, clear messages)
     if (!form.customerId) {
       setError('Please click a customer from the list (typing the name alone does not select it)');
+      window.scrollTo(0, 0);
+      return;
+    }
+    if (branches.length > 0 && !form.branchId) {
+      setError('Please select a branch');
       window.scrollTo(0, 0);
       return;
     }
@@ -203,6 +218,22 @@ export default function InvoiceForm() {
             />
           </div>
         </div>
+
+        {/* Branch */}
+        {branches.length > 0 && (
+          <div className="field" style={{ marginTop: 14, maxWidth: 320 }}>
+            <label>Branch *</label>
+            <select
+              value={form.branchId}
+              disabled={Boolean(lockedBranchId)}
+              onChange={(e) => setForm({ ...form, branchId: e.target.value })}
+            >
+              <option value="">— Select branch —</option>
+              {branches.map((b) => <option key={b.id} value={b.id}>{b.name} ({b.code})</option>)}
+            </select>
+            {lockedBranchId && <span className="hint">You work in this branch only.</span>}
+          </div>
+        )}
       </div>
 
       {/* ---------- Item lines ---------- */}

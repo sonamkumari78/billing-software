@@ -1,10 +1,11 @@
 const { Op } = require('sequelize');
 const {
-  sequelize, Invoice, InvoiceItem, Customer, Item, BusinessProfile, NumberSeries, Payment,
+  sequelize, Invoice, InvoiceItem, Customer, Item, BusinessProfile, NumberSeries, Payment, Branch,
 } = require('../models');
 const { ensureDefaults } = require('./settingsController');
 const { calculateInvoice, round2 } = require('../utils/gst');
 const { clean } = require('../utils/validate');
+const { branchFilter, pickBranch } = require('../utils/branchScope');
 const { STATES } = require('../config/states');
 
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/; // 2026-12-04
@@ -14,7 +15,7 @@ function stateName(code) {
 }
 
 // ---------- Read + check the form. Returns { data, lines } or { error } ----------
-async function readInvoice(body, workspace) {
+async function readInvoice(body, workspace, member) {
   const customerId = Number(body.customerId);
   const invoiceDate = clean(body.invoiceDate);
   const dueDate = clean(body.dueDate);
@@ -34,6 +35,10 @@ async function readInvoice(body, workspace) {
 
   const profile = await BusinessProfile.findOne({ where: { workspaceId: workspace.id } });
   if (!profile?.stateCode) return { error: 'Set your business state in Settings → Business profile first' };
+
+  // Which branch is this invoice for?
+  const picked = await pickBranch(workspace.id, member, body.branchId);
+  if (picked.error) return { error: picked.error };
 
   // Check every line
   const lines = [];
@@ -74,6 +79,7 @@ async function readInvoice(body, workspace) {
   return {
     data: {
       customerId: customer.id,
+      branchId: picked.branchId,
       customerName: customer.name,
       customerGstin: customer.gstin,
       customerAddress: [customer.address, customer.city, customer.pincode].filter(Boolean).join(', ') || null,
@@ -89,9 +95,13 @@ async function readInvoice(body, workspace) {
 }
 
 // ---------- Helpers ----------
+// Find an invoice ONLY inside this shop (and, for branch staff, only inside their branch)
 function findInvoice(req, withLines = false) {
+  const where = { id: req.params.id, workspaceId: req.workspace.id };
+  if (req.member.branchId) where.branchId = req.member.branchId;
+
   return Invoice.findOne({
-    where: { id: req.params.id, workspaceId: req.workspace.id },
+    where,
     include: withLines ? [{ model: InvoiceItem, as: 'lines' }] : [],
     order: withLines ? [[{ model: InvoiceItem, as: 'lines' }, 'id', 'ASC']] : undefined,
   });
@@ -133,13 +143,15 @@ function handleSaveError(err, res) {
   throw err; // anything else → error handler (500)
 }
 
-// ---------- GET /w/:slug/invoices?status=issued&q=ravi ----------
+// ---------- GET /w/:slug/invoices?status=issued&q=ravi&branchId=2 ----------
 async function listInvoices(req, res) {
   const where = { workspaceId: req.workspace.id };
   const status = clean(req.query.status);
   const q = clean(req.query.q);
+  const branchId = branchFilter(req);
 
   if (status) where.status = status;
+  if (branchId) where.branchId = branchId;
   if (q) {
     where[Op.or] = [
       { number: { [Op.like]: `%${q}%` } },
@@ -149,11 +161,19 @@ async function listInvoices(req, res) {
 
   const invoices = await Invoice.findAll({
     where,
-    attributes: ['id', 'number', 'status', 'customerName', 'invoiceDate', 'dueDate', 'grandTotal', 'amountPaid'],
+    attributes: ['id', 'number', 'status', 'branchId', 'customerName', 'invoiceDate', 'dueDate', 'grandTotal', 'amountPaid'],
     order: [['id', 'DESC']],
     limit: 500,
   });
-  res.json({ success: true, data: invoices });
+
+  // Show the branch code (AND, OR ...) next to each invoice
+  const branches = await Branch.findAll({ where: { workspaceId: req.workspace.id }, attributes: ['id', 'code'] });
+  const codeOf = Object.fromEntries(branches.map((b) => [b.id, b.code]));
+
+  res.json({
+    success: true,
+    data: invoices.map((i) => ({ ...i.toJSON(), branchCode: codeOf[i.branchId] || null })),
+  });
 }
 
 // ---------- GET /w/:slug/invoices/:id  (with lines, payments + shop details for printing) ----------
@@ -166,12 +186,16 @@ async function getInvoice(req, res) {
     where: { invoiceId: invoice.id },
     order: [['paymentDate', 'ASC'], ['id', 'ASC']],
   });
+  const branch = invoice.branchId
+    ? await Branch.findOne({ where: { id: invoice.branchId, workspaceId: req.workspace.id } })
+    : null;
 
   res.json({
     success: true,
     data: {
       invoice,
       payments,
+      branch: branch ? { ...branch.toJSON(), stateName: stateName(branch.stateCode) } : null,
       business: profile ? { ...profile.toJSON(), stateName: stateName(profile.stateCode) } : null,
       placeOfSupplyName: stateName(invoice.placeOfSupply),
     },
@@ -181,7 +205,7 @@ async function getInvoice(req, res) {
 // ---------- POST /w/:slug/invoices   body.issue = true → issue now, else draft ----------
 async function createInvoice(req, res) {
   const body = req.body || {};
-  const result = await readInvoice(body, req.workspace);
+  const result = await readInvoice(body, req.workspace, req.member);
   if (result.error) return res.status(400).json({ success: false, message: result.error });
 
   await ensureDefaults(req.workspace); // makes sure the number series exists
@@ -222,7 +246,7 @@ async function updateInvoice(req, res) {
     return res.status(400).json({ success: false, message: 'Only draft invoices can be edited' });
   }
 
-  const result = await readInvoice(body, req.workspace);
+  const result = await readInvoice(body, req.workspace, req.member);
   if (result.error) return res.status(400).json({ success: false, message: result.error });
 
   await ensureDefaults(req.workspace);

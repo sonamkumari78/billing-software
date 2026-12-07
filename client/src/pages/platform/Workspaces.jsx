@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { X, Pencil, Trash2 } from 'lucide-react';
+import { X, Pencil, Trash2, Copy } from 'lucide-react';
 import api from '../../api/axios';
 import { useAuth } from '../../context/AuthContext';
 import ThemeFields from '../../components/ThemeFields';
@@ -33,6 +33,13 @@ export default function Workspaces() {
     if (!window.confirm(`Change "${w.name}" to ${status}?`)) return;
     await api.patch(`/platform/workspaces/${w.id}/status`, { status });
     load();
+  }
+
+  // Copy the company's own login link, e.g. http://localhost:5173/login/zomato
+  function copyLink(slug) {
+    const link = `${window.location.origin}/login/${slug}`;
+    navigator.clipboard.writeText(link);
+    alert(`Login link copied:\n${link}`);
   }
 
   function openEdit(w) {
@@ -90,25 +97,24 @@ export default function Workspaces() {
       <table>
         <thead>
           <tr>
-            
             <th>#</th><th>Business name</th><th>URL name</th><th>Users</th><th>Status</th><th>Created</th><th>Action</th>
           </tr>
         </thead>
         <tbody>
           {list.length === 0 && (
-            <tr><td colSpan="8" className="muted">No workspaces yet</td></tr>
+            <tr><td colSpan="7" className="muted">No workspaces yet</td></tr>
           )}
           {list.map((w, i) => (
             <tr key={w.id}>
               <td>{i + 1}</td>
               <td>{w.name}</td>
               <td>{w.slug}</td>
-              
               <td>{w.memberCount}</td>
               <td><span className={`badge ${w.status}`}>{w.status}</span></td>
               <td>{new Date(w.createdAt).toLocaleDateString()}</td>
               <td>
                 <div style={{ display: 'flex', gap: 6 }}>
+                  <button className="small secondary" onClick={() => copyLink(w.slug)}><Copy size={14} /> Login link</button>
                   <button className="small secondary" onClick={() => openEdit(w)}><Pencil size={14} /> Edit</button>
                   <button className="small secondary" onClick={() => toggleStatus(w)}>
                     {w.status === 'active' ? 'Suspend' : 'Activate'}
