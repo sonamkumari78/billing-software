@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { Plus, Search, Pencil, Trash2, X } from 'lucide-react';
+import { Plus, Search, Pencil, Trash2, X , KeyRound} from 'lucide-react';
 import api from '../../api/axios';
 import { useShop } from '../../context/ShopContext';
 
@@ -62,6 +62,26 @@ export default function Customers() {
     }
   }
 
+    async function givePortalAccess(c) {
+    if (!c.email) {
+      setMessage('');
+      setError('Add an email to this customer first.');
+      return;
+    }
+    const password = window.prompt(
+      `Set a portal password for ${c.email} (at least 8 characters).\nIf they already have a login, leave it empty and press OK.`
+    );
+    if (password === null) return; // pressed Cancel
+    try {
+      const res = await api.post(`/w/${slug}/customers/${c.id}/portal-access`, { password });
+      setError('');
+      setMessage(res.data.message);
+    } catch (err) {
+      setMessage('');
+      setError(err.response?.data?.message || 'Cannot give access');
+    }
+  }
+
   function onSaved(msg) {
     setEditing(null);
     setError('');
@@ -114,6 +134,9 @@ export default function Customers() {
               <td>{c.city || '-'}</td>
               <td>
                 <div className="actions">
+                 {can('customers', 'edit') && (
+                    <button className="small secondary" onClick={() => givePortalAccess(c)} title="Give portal access"><KeyRound size={14} /></button>
+                  )}
                   {can('customers', 'edit') && (
                     <button className="small secondary" onClick={() => setEditing(c)} title="Edit"><Pencil size={14} /></button>
                   )}

@@ -21,6 +21,9 @@ import Branches from './pages/shop/Branches';
 import Reports from './pages/shop/Reports';
 import PlatformLayout from './components/PlatformLayout';
 import PlatformDashboard from './pages/platform/PlatformDashboard';
+import PortalHome from './pages/portal/PortalHome';
+import PortalCompany from './pages/portal/PortalCompany';
+import PortalInvoice from './pages/portal/PortalInvoice';
 
 
 export default function App() {
@@ -60,6 +63,10 @@ export default function App() {
         <Route path="branches" element={<Branches />} />
         <Route path="reports" element={<Reports />} />
       </Route>
+            {/* Customer portal */}
+      <Route path="/portal" element={<ProtectedRoute><PortalHome /></ProtectedRoute>} />
+      <Route path="/portal/:slug" element={<ProtectedRoute><PortalCompany /></ProtectedRoute>} />
+      <Route path="/portal/:slug/invoices/:id" element={<ProtectedRoute><PortalInvoice /></ProtectedRoute>} />
 
       <Route path="*" element={<Navigate to="/login" replace />} />
     </Routes>

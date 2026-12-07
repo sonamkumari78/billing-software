@@ -40,6 +40,9 @@ export default function Login() {
 
       
       if (user.isSuperAdmin) return navigate('/platform/dashboard');
+            // A customer (no staff role in any company) goes to the customer portal
+      if (workspaces.length === 0) return navigate(slug ? `/portal/${slug}` : '/portal');
+
 
       // Logged in from a company link: this person must belong to that company
       if (slug) {
