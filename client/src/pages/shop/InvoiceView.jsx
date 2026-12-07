@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { ArrowLeft, Printer, Pencil, Send, Ban, Trash2, Wallet, Download } from 'lucide-react';
+import { ArrowLeft, Printer, Pencil, Send, Ban, Trash2, Wallet, Download, FileMinus } from 'lucide-react';
 import api from '../../api/axios';
 import { useShop } from '../../context/ShopContext';
 import PaymentModal from '../../components/PaymentModal';
@@ -18,7 +18,7 @@ export default function InvoiceView() {
   const navigate = useNavigate();
   const { can } = useShop();
 
-  const [data, setData] = useState(null); // { invoice, payments, branch, template, business, placeOfSupplyName }
+  const [data, setData] = useState(null); // { invoice, payments, creditNotes, branch, template, business, placeOfSupplyName }
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -80,23 +80,26 @@ export default function InvoiceView() {
 
   if (!data) return <p className="muted">{error || 'Loading...'}</p>;
 
-  const { invoice: inv, payments = [], branch, template, business: biz, placeOfSupplyName } = data;
+  const { invoice: inv, payments = [], creditNotes = [], branch, template, business: biz, placeOfSupplyName } = data;
   const tpl = template || {};
   const layout = tpl.layout || 'classic';
   const showHsn = tpl.showHsn !== false;
   const status = invoiceStatus(inv);
   const paid = Number(inv.amountPaid);
-  const balance = Number(inv.grandTotal) - paid;
+  const credit = creditNotes.reduce((sum, c) => sum + Number(c.grandTotal), 0);
+  const net = Number(inv.grandTotal) - credit;
+  const balance = net - paid;   // negative = money to give back to the customer
   const bizAddress = [biz?.address, biz?.city, biz?.stateName, biz?.pincode].filter(Boolean).join(', ');
   const branchAddress = branch ? [branch.address, branch.city, branch.stateName].filter(Boolean).join(', ') : '';
   const canPay = ['issued', 'partially_paid'].includes(inv.status) && can('payments', 'create');
+  const canCredit = ['issued', 'partially_paid', 'paid'].includes(inv.status) && can('invoices', 'create') && credit < Number(inv.grandTotal);
 
   async function downloadPdf() {
     setPdfBusy(true);
     try {
       await downloadElementAsPdf(sheetRef.current, `${inv.number || 'draft-invoice'}.pdf`);
     } catch (err) {
-      setError('Could not create the PDF. Use Print / PDF instead.');
+      setError('Could not create the PDF. Use Print instead.');
     } finally {
       setPdfBusy(false);
     }
@@ -117,11 +120,16 @@ export default function InvoiceView() {
           {inv.status === 'draft' && can('invoices', 'delete') && (
             <button className="danger" disabled={busy} onClick={() => action('delete')}><Trash2 size={16} /> Delete</button>
           )}
-          {inv.status === 'issued' && paid === 0 && can('invoices', 'delete') && (
+          {inv.status === 'issued' && paid === 0 && credit === 0 && can('invoices', 'delete') && (
             <button className="secondary" disabled={busy} onClick={() => action('cancel')}><Ban size={16} /> Cancel invoice</button>
           )}
           {canPay && (
             <button onClick={() => setShowPay(true)}><Wallet size={16} /> Record payment</button>
+          )}
+          {canCredit && (
+            <button className="secondary" onClick={() => navigate(`/w/${slug}/invoices/${id}/credit-note`)}>
+              <FileMinus size={16} /> Credit note
+            </button>
           )}
           <button disabled={pdfBusy} onClick={downloadPdf}>
             <Download size={16} /> {pdfBusy ? 'Preparing...' : 'Download PDF'}
@@ -259,10 +267,20 @@ export default function InvoiceView() {
             )}
             <div className="totals-row"><span>Round off</span><span>{inr(inv.roundOff)}</span></div>
             <div className="totals-row grand"><span>Total</span><span>{inr(inv.grandTotal)}</span></div>
-            {paid > 0 && (
+            {credit > 0 && (
               <>
-                <div className="totals-row"><span>Paid</span><span>{inr(paid)}</span></div>
-                <div className="totals-row"><b>Balance due</b><b>{inr(balance)}</b></div>
+                <div className="totals-row"><span>Credit notes</span><span>-{inr(credit)}</span></div>
+                <div className="totals-row"><span>Net amount</span><span>{inr(net)}</span></div>
+              </>
+            )}
+            {(paid > 0 || credit > 0) && (
+              <>
+                {paid > 0 && <div className="totals-row"><span>Paid</span><span>{inr(paid)}</span></div>}
+                {balance >= 0 ? (
+                  <div className="totals-row"><b>Balance due</b><b>{inr(balance)}</b></div>
+                ) : (
+                  <div className="totals-row"><b>Refund due to customer</b><b>{inr(-balance)}</b></div>
+                )}
               </>
             )}
           </div>
@@ -316,6 +334,31 @@ export default function InvoiceView() {
               </tbody>
             </table>
           )}
+        </div>
+      )}
+
+      {/* ===== Credit notes (not printed) ===== */}
+      {creditNotes.length > 0 && (
+        <div className="card no-print" style={{ marginTop: 20, maxWidth: 960 }}>
+          <h3>Credit notes</h3>
+          <table>
+            <thead>
+              <tr>
+                <th>Credit note #</th>
+                <th>Date</th>
+                <th className="right">Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              {creditNotes.map((c) => (
+                <tr key={c.id} className="clickable-row" onClick={() => navigate(`/w/${slug}/credit-notes/${c.id}`)}>
+                  <td><b>{c.number}</b></td>
+                  <td>{formatDate(c.noteDate)}</td>
+                  <td className="right">{inr(c.grandTotal)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
 

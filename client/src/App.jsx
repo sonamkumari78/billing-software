@@ -19,6 +19,9 @@ import InvoiceView from './pages/shop/InvoiceView';
 import Quotations from './pages/shop/Quotations';
 import QuotationForm from './pages/shop/QuotationForm';
 import QuotationView from './pages/shop/QuotationView';
+import CreditNotes from './pages/shop/CreditNotes';
+import CreditNoteForm from './pages/shop/CreditNoteForm';
+import CreditNoteView from './pages/shop/CreditNoteView';
 import Payments from './pages/shop/Payments';
 import Branches from './pages/shop/Branches';
 import Reports from './pages/shop/Reports';
@@ -65,6 +68,9 @@ export default function App() {
         <Route path="invoices/new" element={<InvoiceForm />} />
         <Route path="invoices/:id" element={<InvoiceView />} />
         <Route path="invoices/:id/edit" element={<InvoiceForm />} />
+        <Route path="invoices/:id/credit-note" element={<CreditNoteForm />} />
+        <Route path="credit-notes" element={<CreditNotes />} />
+        <Route path="credit-notes/:id" element={<CreditNoteView />} />
         <Route path="payments" element={<Payments />} />
         <Route path="branches" element={<Branches />} />
         <Route path="reports" element={<Reports />} />

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useParams, useNavigate, useLocation, Link, Navigate } from 'react-router-dom';
 
 import {
-  LayoutDashboard, Users, Package, FileText, Wallet,ClipboardList,
+  LayoutDashboard, Users, Package, FileText, Wallet,ClipboardList,FileMinus,
   BarChart3, UserCog, KeyRound, Settings, LogOut, ArrowLeftRight, ShieldX, Store,
 } from 'lucide-react';
 import api from '../api/axios';
@@ -17,6 +17,7 @@ const MENU = [
   { to: 'items',     label: 'Items',     area: 'items',     icon: Package },
   { to: 'quotations', label: 'Quotations', area: 'invoices', icon: ClipboardList },
   { to: 'invoices',  label: 'Invoices',  area: 'invoices',  icon: FileText },
+  { to: 'credit-notes', label: 'Credit notes', area: 'invoices', icon: FileMinus },
   { to: 'payments',  label: 'Payments',  area: 'payments',  icon: Wallet },
   { to: 'branches',  label: 'Branches',  area: 'settings',  icon: Store },
   { to: 'reports',   label: 'Reports',   area: 'reports',   icon: BarChart3 },
