@@ -16,6 +16,9 @@ import Items from './pages/shop/Items';
 import Invoices from './pages/shop/Invoices';
 import InvoiceForm from './pages/shop/InvoiceForm';
 import InvoiceView from './pages/shop/InvoiceView';
+import Quotations from './pages/shop/Quotations';
+import QuotationForm from './pages/shop/QuotationForm';
+import QuotationView from './pages/shop/QuotationView';
 import Payments from './pages/shop/Payments';
 import Branches from './pages/shop/Branches';
 import Reports from './pages/shop/Reports';
@@ -34,7 +37,6 @@ export default function App() {
       <Route path="/forgot-password" element={<ForgotPassword />} />
 
       {/* Super Admin pages */}
-      
       <Route path="/platform" element={<ProtectedRoute superAdminOnly><PlatformLayout /></ProtectedRoute>}>
         <Route index element={<Navigate to="dashboard" replace />} />
         <Route path="dashboard" element={<PlatformDashboard />} />
@@ -55,6 +57,10 @@ export default function App() {
         <Route path="customers" element={<Customers />} />
         <Route path="settings" element={<Settings />} />
         <Route path="items" element={<Items />} />
+        <Route path="quotations" element={<Quotations />} />
+        <Route path="quotations/new" element={<QuotationForm />} />
+        <Route path="quotations/:id" element={<QuotationView />} />
+        <Route path="quotations/:id/edit" element={<QuotationForm />} />
         <Route path="invoices" element={<Invoices />} />
         <Route path="invoices/new" element={<InvoiceForm />} />
         <Route path="invoices/:id" element={<InvoiceView />} />
@@ -63,7 +69,8 @@ export default function App() {
         <Route path="branches" element={<Branches />} />
         <Route path="reports" element={<Reports />} />
       </Route>
-            {/* Customer portal */}
+
+      {/* Customer portal */}
       <Route path="/portal" element={<ProtectedRoute><PortalHome /></ProtectedRoute>} />
       <Route path="/portal/:slug" element={<ProtectedRoute><PortalCompany /></ProtectedRoute>} />
       <Route path="/portal/:slug/invoices/:id" element={<ProtectedRoute><PortalInvoice /></ProtectedRoute>} />

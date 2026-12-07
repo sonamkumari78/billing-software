@@ -668,3 +668,12 @@ html[data-mode='dark'] .platform {
 .company-card { display: block; text-decoration: none; color: inherit; background: var(--surface); border: 1px solid var(--border); border-top: 6px solid var(--brand, var(--primary)); border-radius: 14px; padding: 20px; box-shadow: var(--shadow); transition: transform 0.15s; }
 .company-card:hover { transform: translateY(-2px); }
 /* ---- END OF PORTAL CSS ---- */
+
+
+
+/* ---- QUOTATION STATUS BADGES ---- */
+.badge.sent { background: #dbeafe; color: #1d4ed8; }
+.badge.accepted { background: #dcfce7; color: #15803d; }
+.badge.rejected { background: #fee2e2; color: #b91c1c; }
+.badge.converted { background: #ede9fe; color: #6d28d9; }
+/* ---- END OF QUOTATION CSS ---- */
