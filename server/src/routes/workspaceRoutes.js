@@ -22,6 +22,9 @@ const { STATES } = require('../config/states');
 
 const { getTheme } = require('../config/theme');
 
+
+const quotations = require('../controllers/quotationController');
+
 // Every shop API: logged in + member of this shop
 router.use(auth, loadWorkspace);
 
@@ -108,6 +111,14 @@ router.put('/invoices/:id', checkPermission('invoices', 'edit'), invoices.update
 router.post('/invoices/:id/issue', checkPermission('invoices', 'create'), invoices.issueInvoice);
 router.post('/invoices/:id/cancel', checkPermission('invoices', 'delete'), invoices.cancelInvoice);
 router.delete('/invoices/:id', checkPermission('invoices', 'delete'), invoices.deleteInvoice);
+
+router.get('/quotations', checkPermission('invoices', 'view'), quotations.listQuotations);
+router.get('/quotations/:id', checkPermission('invoices', 'view'), quotations.getQuotation);
+router.post('/quotations', checkPermission('invoices', 'create'), quotations.createQuotation);
+router.put('/quotations/:id', checkPermission('invoices', 'edit'), quotations.updateQuotation);
+router.post('/quotations/:id/status', checkPermission('invoices', 'edit'), quotations.setStatus);
+router.post('/quotations/:id/convert', checkPermission('invoices', 'create'), quotations.convertToInvoice);
+router.delete('/quotations/:id', checkPermission('invoices', 'delete'), quotations.deleteQuotation);
 
 // Payments
 router.get('/payments', checkPermission('payments', 'view'), payments.listPayments);

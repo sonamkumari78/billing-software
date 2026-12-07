@@ -339,5 +339,5 @@ async function deleteInvoice(req, res) {
 
 module.exports = {
   listInvoices, getInvoice, createInvoice, updateInvoice,
-  issueInvoice, cancelInvoice, deleteInvoice,
+  issueInvoice, cancelInvoice, deleteInvoice,readInvoice
 };

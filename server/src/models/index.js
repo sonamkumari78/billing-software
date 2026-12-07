@@ -21,6 +21,9 @@ const Payment = require('./Payment');
 const Branch = require('./Branch');
 const InvoiceTemplate = require('./InvoiceTemplate');
 
+const Quotation = require('./Quotation');
+const QuotationItem = require('./QuotationItem');
+
 
 // A workspace has many roles and many members
 Workspace.hasMany(Role, { foreignKey: 'workspaceId' });
@@ -104,9 +107,16 @@ Workspace.hasOne(InvoiceTemplate, { foreignKey: 'workspaceId' });
 InvoiceTemplate.belongsTo(Workspace, { foreignKey: 'workspaceId' });
 
 
+// Quotations
+Workspace.hasMany(Quotation, { foreignKey: 'workspaceId' });
+Quotation.belongsTo(Workspace, { foreignKey: 'workspaceId' });
+
+Quotation.hasMany(QuotationItem, { foreignKey: 'quotationId', as: 'lines', onDelete: 'CASCADE' });
+QuotationItem.belongsTo(Quotation, { foreignKey: 'quotationId' });
+
 
 module.exports = {
   sequelize, User, Workspace, Role, WorkspaceMember, PasswordOtp,
   BusinessProfile, TaxRate, NumberSeries, Customer, Item,
-  Invoice, InvoiceItem, Payment, Branch, InvoiceTemplate,
+  Invoice, InvoiceItem, Payment, Branch, InvoiceTemplate,Quotation, QuotationItem,
 };
