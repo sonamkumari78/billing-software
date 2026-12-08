@@ -73,8 +73,7 @@ export default function InvoiceView() {
 
   // Email the invoice to the customer (the customer's email is used)
   async function emailInvoice() {
-    const to = window.prompt("Send this invoice to which email?
-Leave it empty to use the customer's own email.", '');
+    const to = window.prompt("Send this invoice to which email?\nLeave it empty to use the customer's own email.", '');
     if (to === null) return;
     setBusy(true);
     setError('');
