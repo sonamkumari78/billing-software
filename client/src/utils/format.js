@@ -66,7 +66,7 @@ export function amountInWords(amount) {
 }
 
 
-// Payment modes
+// Payment modes (the starting list; each company can change its own in Settings)
 export const PAYMENT_MODES = [
   { value: 'cash', label: 'Cash' },
   { value: 'upi', label: 'UPI' },
@@ -75,6 +75,11 @@ export const PAYMENT_MODES = [
   { value: 'cheque', label: 'Cheque' },
   { value: 'other', label: 'Other' },
 ];
+
+// "bank_transfer" → "Bank transfer".  A custom mode like "net_banking" → "Net banking"
 export function modeLabel(value) {
-  return PAYMENT_MODES.find((m) => m.value === value)?.label || value;
+  const known = PAYMENT_MODES.find((m) => m.value === value);
+  if (known) return known.label;
+  const text = String(value || '').replace(/_/g, ' ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }

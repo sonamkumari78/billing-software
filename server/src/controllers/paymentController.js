@@ -1,10 +1,10 @@
 const { Op } = require('sequelize');
-const { sequelize, Payment, Invoice, NumberSeries, CreditNote } = require('../models');
+const { sequelize, Payment, Invoice, NumberSeries, CreditNote, Option } = require('../models');
 const { ensureDefaults } = require('./settingsController');
+const { ensureOptionDefaults } = require('./optionController');
 const { round2 } = require('../utils/gst');
 const { clean } = require('../utils/validate');
 
-const MODES = ['cash', 'upi', 'card', 'bank_transfer', 'cheque', 'other'];
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
 // Error with an HTTP status, e.g. fail('Not found', 404)
@@ -91,9 +91,15 @@ async function createPayment(req, res) {
   if (!invoiceId) return res.status(400).json({ success: false, message: 'Invoice is required' });
   if (!(amount > 0)) return res.status(400).json({ success: false, message: 'Amount must be more than 0' });
   if (!DATE_REGEX.test(paymentDate)) return res.status(400).json({ success: false, message: 'Payment date is required' });
-  if (!MODES.includes(mode)) return res.status(400).json({ success: false, message: 'Payment mode is not valid' });
 
   await ensureDefaults(req.workspace); // makes sure the "payment" number series exists
+  await ensureOptionDefaults(req.workspace); // makes sure the payment modes list exists
+
+  // The mode must be one this company has turned on (Settings → Payment modes & units)
+  const modeOk = await Option.findOne({
+    where: { workspaceId: req.workspace.id, kind: 'payment_mode', value: mode, isActive: true },
+  });
+  if (!modeOk) return res.status(400).json({ success: false, message: 'Payment mode is not valid' });
 
   try {
     const payment = await sequelize.transaction(async (t) => {

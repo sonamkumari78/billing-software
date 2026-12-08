@@ -5,7 +5,7 @@ import api from '../../api/axios';
 import { useShop } from '../../context/ShopContext';
 import { inr } from '../../utils/format';
 
-const UNITS = ['pcs', 'nos', 'kg', 'g', 'litre', 'ml', 'box', 'pack', 'dozen', 'metre', 'hour', 'job'];
+const DEFAULT_UNITS = ['pcs', 'nos', 'kg', 'g', 'litre', 'ml', 'box', 'pack', 'dozen', 'metre', 'hour', 'job'];
 const EMPTY = { name: '', type: 'goods', hsnCode: '', unit: 'pcs', salePrice: '', taxRateId: '', description: '' };
 
 export default function Items() {
@@ -14,6 +14,7 @@ export default function Items() {
 
   const [items, setItems] = useState([]);
   const [taxRates, setTaxRates] = useState([]);
+  const [units, setUnits] = useState(DEFAULT_UNITS); // replaced by the company's own list
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
@@ -35,6 +36,13 @@ export default function Items() {
   // GST rates for the dropdown
   useEffect(() => {
     api.get(`/w/${slug}/tax-rates`).then((res) => setTaxRates(res.data.data));
+  }, [slug]);
+
+  // Units from Settings → Payment modes & units
+  useEffect(() => {
+    api.get(`/w/${slug}/options`).then((res) => {
+      if (res.data.data.units.length > 0) setUnits(res.data.data.units);
+    }).catch(() => {}); // if it fails we keep the default list
   }, [slug]);
 
   // Search 300 ms after typing stops
@@ -135,14 +143,14 @@ export default function Items() {
       </table>
 
       {editing && (
-        <ItemForm slug={slug} item={editing} taxRates={taxRates} onClose={() => setEditing(null)} onSaved={onSaved} />
+        <ItemForm slug={slug} item={editing} taxRates={taxRates} units={units} onClose={() => setEditing(null)} onSaved={onSaved} />
       )}
     </div>
   );
 }
 
 /* ============ Popup: add / edit item ============ */
-function ItemForm({ slug, item, taxRates, onClose, onSaved }) {
+function ItemForm({ slug, item, taxRates, units, onClose, onSaved }) {
   const isEdit = Boolean(item.id);
 
   // New item → GST 18% selected by default (most common rate)
@@ -150,7 +158,7 @@ function ItemForm({ slug, item, taxRates, onClose, onSaved }) {
   const [form, setForm] = useState(
     isEdit
       ? Object.fromEntries(Object.keys(EMPTY).map((k) => [k, item[k] ?? '']))
-      : { ...EMPTY, taxRateId: gst18 ? gst18.id : '' }
+      : { ...EMPTY, taxRateId: gst18 ? gst18.id : '', unit: units[0] || 'pcs' }
   );
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -218,7 +226,7 @@ function ItemForm({ slug, item, taxRates, onClose, onSaved }) {
             <label>Unit</label>
             <input list="unit-list" value={form.unit} onChange={set('unit')} maxLength={20} />
             <datalist id="unit-list">
-              {UNITS.map((u) => <option key={u} value={u} />)}
+              {units.map((u) => <option key={u} value={u} />)}
             </datalist>
           </div>
 

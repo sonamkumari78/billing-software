@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { Building2, Percent, Hash, Plus, Trash2, FileText } from 'lucide-react';
+import { Building2, Percent, Hash, Plus, Trash2, FileText, ListChecks } from 'lucide-react';
 import InvoiceTemplateTab from './InvoiceTemplateTab';
+import OptionsTab from './OptionsTab';
 import api from '../../api/axios';
 import { useShop } from '../../context/ShopContext';
 
@@ -55,7 +56,7 @@ export default function Settings() {
   return (
     <div>
       <h2>Settings</h2>
-      <p className="muted">Your business details, GST rates, document numbering and invoice design.</p>
+      <p className="muted">Your business details, GST rates, document numbering, invoice design, payment modes and units.</p>
 
       <div className="tabs">
         <button className={tab === 'profile' ? 'tab active' : 'tab'} onClick={() => switchTab('profile')}>
@@ -69,6 +70,9 @@ export default function Settings() {
         </button>
         <button className={tab === 'template' ? 'tab active' : 'tab'} onClick={() => switchTab('template')}>
           <FileText size={16} /> Invoice template
+        </button>
+        <button className={tab === 'lists' ? 'tab active' : 'tab'} onClick={() => switchTab('lists')}>
+          <ListChecks size={16} /> Payment modes &amp; units
         </button>
       </div>
 
@@ -89,6 +93,9 @@ export default function Settings() {
       )}
       {tab === 'template' && (
         <InvoiceTemplateTab slug={slug} canEdit={canEdit} onSaved={onSaved} onError={onError} />
+      )}
+      {tab === 'lists' && (
+        <OptionsTab slug={slug} canEdit={canEdit} onSaved={onSaved} onError={onError} />
       )}
     </div>
   );

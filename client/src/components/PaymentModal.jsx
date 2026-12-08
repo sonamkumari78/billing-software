@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import api from '../api/axios';
 import { inr, today, PAYMENT_MODES } from '../utils/format';
@@ -14,8 +14,21 @@ export default function PaymentModal({ slug, invoice, onClose, onSaved }) {
     reference: '',
     notes: '',
   });
+  const [modes, setModes] = useState(PAYMENT_MODES); // replaced by the company's own list
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+
+  // Payment modes from Settings → Payment modes & units
+  useEffect(() => {
+    api.get(`/w/${slug}/options`).then((res) => {
+      const list = res.data.data.paymentModes;
+      if (list.length > 0) {
+        setModes(list);
+        // if "cash" is turned off, pick the first one that is on
+        setForm((f) => (list.some((m) => m.value === f.mode) ? f : { ...f, mode: list[0].value }));
+      }
+    }).catch(() => {}); // if it fails we keep the default list
+  }, [slug]);
 
   function set(field) {
     return (e) => setForm({ ...form, [field]: e.target.value });
@@ -61,7 +74,7 @@ export default function PaymentModal({ slug, invoice, onClose, onSaved }) {
           <div className="field">
             <label>Mode</label>
             <select value={form.mode} onChange={set('mode')}>
-              {PAYMENT_MODES.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+              {modes.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
             </select>
           </div>
           <div className="field">
