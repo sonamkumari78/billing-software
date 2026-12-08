@@ -16,6 +16,7 @@ const invoiceTemplate = require('../controllers/invoiceTemplateController');
 const reports = require('../controllers/reportController');
 const statement = require('../controllers/statementController');
 const portal = require('../controllers/portalController');
+const audit = require('../controllers/auditController');
 
 
 const { BusinessProfile, TaxRate, Branch } = require('../models');
@@ -151,6 +152,9 @@ router.get('/dashboard', checkPermission('dashboard', 'view'), dashboard.getDash
 // Reports
 router.get('/reports/statement', checkPermission('reports', 'view'), statement.getStatement);
 router.get('/reports', checkPermission('reports', 'view'), reports.getReports);
+
+// Audit log (who did what) — uses the Settings permission
+router.get('/audit-logs', checkPermission('settings', 'view'), audit.listAuditLogs);
 
 // Active branches (any member can read — used by the invoice form and user form).
 // Branch staff only get their own branch.

@@ -78,7 +78,7 @@ export default function Dashboard() {
   if (!data) return <p className="muted">Loading...</p>;
 
   const monthly = data.monthly || [];
-  const max = niceMax(Math.max(0, ...monthly.map((m) => m.total)));
+  const max = niceMax(Math.max(0, ...monthly.map((m) => Math.max(m.total, m.received || 0))));
   const hasSales = monthly.some((m) => m.total > 0);
   const topCustomers = data.topCustomers || [];
   const topItems = data.topItems || [];
@@ -150,7 +150,7 @@ export default function Dashboard() {
       <div className="card" style={{ marginBottom: 24 }}>
         <div className="card-head">
           <div>
-            <h3 className="card-title">Sales, last 6 months</h3>
+            <h3 className="card-title">Sales vs collections, last 12 months</h3>
             <p className="muted small-text">
               Issued invoices{branches.length > 0 && <> · {branchName || 'All branches'}</>}
             </p>
@@ -161,15 +161,15 @@ export default function Dashboard() {
         </div>
 
         {!hasSales ? (
-          <p className="empty">No sales in the last 6 months</p>
+          <p className="empty">No sales in the last 12 months</p>
         ) : showTable ? (
           <table>
             <thead>
-              <tr><th>Month</th><th className="right">Sales</th></tr>
+              <tr><th>Month</th><th className="right">Sales</th><th className="right">Collected</th></tr>
             </thead>
             <tbody>
               {monthly.map((m) => (
-                <tr key={m.title}><td>{m.title}</td><td className="right">{inr(m.total)}</td></tr>
+                <tr key={m.title}><td>{m.title}</td><td className="right">{inr(m.total)}</td><td className="right">{inr(m.received)}</td></tr>
               ))}
             </tbody>
           </table>
@@ -184,12 +184,14 @@ export default function Dashboard() {
               <div className="chart-bars">
                 {monthly.map((m) => {
                   const pct = (m.total / max) * 100;
+                  const pctReceived = ((m.received || 0) / max) * 100;
                   return (
                     <div key={m.title} className="chart-col">
                       <div className="chart-tip" style={{ bottom: `calc(${pct}% + 8px)` }}>
-                        {m.title}: <b>{inr(m.total)}</b>
+                        {m.title}: <b>{inr(m.total)}</b> sales · {inr(m.received)} collected
                       </div>
                       <div className="chart-bar" style={{ height: `${pct}%` }} />
+                      <div className="chart-bar" style={{ height: `${pctReceived}%`, background: '#94a3b8' }} />
                     </div>
                   );
                 })}
@@ -198,15 +200,19 @@ export default function Dashboard() {
             <div className="chart-x">
               {monthly.map((m) => <span key={m.label}>{m.label}</span>)}
             </div>
+            <p className="muted small-text" style={{ marginTop: 10 }}>
+              <span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 2, background: 'var(--primary)', marginRight: 6 }} />Sales
+              <span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 2, background: '#94a3b8', margin: '0 6px 0 16px' }} />Collected
+            </p>
           </>
         )}
       </div>
 
-      {/* ===== Top 5 customers and items (last 6 months) ===== */}
+      {/* ===== Top 5 customers and items (last 12 months) ===== */}
       <div className="dash-lists" style={{ marginBottom: 24 }}>
         <div className="card">
           <h3 className="card-title">Top 5 customers</h3>
-          <p className="muted small-text" style={{ marginBottom: 8 }}>Last 6 months, after credit notes</p>
+          <p className="muted small-text" style={{ marginBottom: 8 }}>Last 12 months, after credit notes</p>
           {topCustomers.length === 0 ? (
             <p className="empty">No sales yet</p>
           ) : (
@@ -230,7 +236,7 @@ export default function Dashboard() {
 
         <div className="card">
           <h3 className="card-title">Top 5 items</h3>
-          <p className="muted small-text" style={{ marginBottom: 8 }}>Last 6 months, amount before GST</p>
+          <p className="muted small-text" style={{ marginBottom: 8 }}>Last 12 months, amount before GST</p>
           {topItems.length === 0 ? (
             <p className="empty">No sales yet</p>
           ) : (

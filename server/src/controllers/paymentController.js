@@ -4,6 +4,7 @@ const { ensureDefaults } = require('./settingsController');
 const { ensureOptionDefaults } = require('./optionController');
 const { round2 } = require('../utils/gst');
 const { clean } = require('../utils/validate');
+const { logAudit } = require('../utils/audit');
 
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -140,6 +141,7 @@ async function createPayment(req, res) {
       return created;
     });
 
+    await logAudit(req, 'payment.created', 'payment', payment.id, payment.number, `Amount ${payment.amount} (${payment.mode})`);
     res.status(201).json({ success: true, message: `Payment ${payment.number} recorded`, data: payment });
   } catch (err) {
     return handleError(err, res);
@@ -149,6 +151,7 @@ async function createPayment(req, res) {
 // ---------- DELETE /w/:slug/payments/:id  (undo a wrong entry) ----------
 async function deletePayment(req, res) {
   try {
+    let removed = null;
     await sequelize.transaction(async (t) => {
       const payment = await Payment.findOne({
         where: { id: req.params.id, workspaceId: req.workspace.id },
@@ -164,8 +167,10 @@ async function deletePayment(req, res) {
         status: invoice.status === 'cancelled' ? 'cancelled' : statusFor(invoice, newPaid, credit),
       }, { transaction: t });
 
+      removed = { id: payment.id, number: payment.number, amount: payment.amount };
       await payment.destroy({ transaction: t });
     });
+    await logAudit(req, 'payment.deleted', 'payment', removed.id, removed.number, `Amount ${removed.amount}`);
     res.json({ success: true, message: 'Payment deleted — invoice balance updated' });
   } catch (err) {
     return handleError(err, res);

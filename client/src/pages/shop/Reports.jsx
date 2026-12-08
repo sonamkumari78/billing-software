@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { Building2, Receipt, Users, Clock, Wallet, FileText } from 'lucide-react';
+import { Building2, Receipt, Users, Clock, Wallet, FileText, Download, Package, Briefcase } from 'lucide-react';
 import api from '../../api/axios';
 import { useShop } from '../../context/ShopContext';
 import { inr, formatDate } from '../../utils/format';
+import { downloadCsv } from '../../utils/csv';
 import StatementTab from './StatementTab';
 
 function ymd(d) {
@@ -42,6 +43,34 @@ export default function Reports() {
   }, [slug, from, to, branchId]);
 
   const branchName = branches.find((b) => String(b.id) === String(branchId))?.name;
+
+  // Download the table of the open tab as a CSV file (Excel can open it)
+  function exportCurrent() {
+    if (!data) return;
+    const file = `report-${tab}-${from}-to-${to}.csv`;
+    if (tab === 'branch') {
+      downloadCsv(file, ['Branch', 'Code', 'Invoices', 'Taxable', 'GST', 'Total sales', 'Received', 'Balance'],
+        data.byBranch.map((b) => [b.name, b.code, b.invoices, b.taxable, b.tax, b.total, b.paid, b.balance]));
+    } else if (tab === 'gst') {
+      downloadCsv(file, ['GST rate %', 'Taxable', 'CGST', 'SGST', 'IGST', 'Total GST'],
+        data.byRate.map((r) => [r.rate, r.taxable, r.cgst, r.sgst, r.igst, r.tax]));
+    } else if (tab === 'customer') {
+      downloadCsv(file, ['Customer', 'Invoices', 'Total sales', 'Received', 'Balance'],
+        data.byCustomer.map((c) => [c.name, c.invoices, c.total, c.paid, c.balance]));
+    } else if (tab === 'owed') {
+      downloadCsv(file, ['Customer', 'Unpaid invoices', 'Not due', '1-30 days', '31-60 days', '61-90 days', '90+ days', 'Balance'],
+        data.outstanding.map((o) => [o.name, o.invoices, o.current, o.d30, o.d60, o.d90, o.d90plus, o.balance]));
+    } else if (tab === 'payments') {
+      downloadCsv(file, ['Date', 'Receipt', 'Invoice', 'Customer', 'Mode', 'Amount'],
+        data.payments.list.map((p) => [p.paymentDate, p.number, p.invoiceNumber, p.customerName, p.modeLabel, p.amount]));
+    } else if (tab === 'b2b') {
+      downloadCsv(file, ['Customer', 'GSTIN', 'Invoices', 'Taxable', 'GST', 'Total sales'],
+        data.b2bCustomers.map((c) => [c.name, c.gstin, c.invoices, c.taxable, c.tax, c.total]));
+    } else if (tab === 'items') {
+      downloadCsv(file, ['Item', 'Unit', 'Quantity', 'Taxable', 'GST', 'Total'],
+        data.items.map((i) => [i.name, i.unit, i.quantity, i.taxable, i.tax, i.total]));
+    }
+  }
 
   return (
     <div>
@@ -107,10 +136,22 @@ export default function Reports() {
             <button className={tab === 'payments' ? 'tab active' : 'tab'} onClick={() => setTab('payments')}>
               <Wallet size={16} /> Payments
             </button>
+            <button className={tab === 'b2b' ? 'tab active' : 'tab'} onClick={() => setTab('b2b')}>
+              <Briefcase size={16} /> B2B / B2C
+            </button>
+            <button className={tab === 'items' ? 'tab active' : 'tab'} onClick={() => setTab('items')}>
+              <Package size={16} /> Items
+            </button>
             <button className={tab === 'statement' ? 'tab active' : 'tab'} onClick={() => setTab('statement')}>
               <FileText size={16} /> Statement
             </button>
           </div>
+
+          {tab !== 'statement' && (
+            <div style={{ marginBottom: 12 }}>
+              <button className="small secondary" onClick={exportCurrent}><Download size={14} /> Export to Excel (CSV)</button>
+            </div>
+          )}
 
           {/* ===== Branch-wise ===== */}
           {tab === 'branch' && (
@@ -346,6 +387,107 @@ export default function Reports() {
                     </p>
                   )}
                 </>
+              )}
+            </div>
+          )}
+
+          {/* ===== B2B / B2C ===== */}
+          {tab === 'b2b' && (
+            <div className="card">
+              <p className="muted small-text" style={{ marginBottom: 12 }}>
+                B2B = customer has a GSTIN. B2C = customer has no GSTIN. Amounts are after credit notes.
+              </p>
+              <table style={{ marginBottom: 24 }}>
+                <thead>
+                  <tr>
+                    <th>Type</th>
+                    <th className="right">Invoices</th>
+                    <th className="right">Taxable</th>
+                    <th className="right">GST</th>
+                    <th className="right">Total sales</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><b>B2B</b> (with GSTIN)</td>
+                    <td className="right">{data.b2b.invoices}</td>
+                    <td className="right">{inr(data.b2b.taxable)}</td>
+                    <td className="right">{inr(data.b2b.tax)}</td>
+                    <td className="right"><b>{inr(data.b2b.total)}</b></td>
+                  </tr>
+                  <tr>
+                    <td><b>B2C</b> (without GSTIN)</td>
+                    <td className="right">{data.b2c.invoices}</td>
+                    <td className="right">{inr(data.b2c.taxable)}</td>
+                    <td className="right">{inr(data.b2c.tax)}</td>
+                    <td className="right"><b>{inr(data.b2c.total)}</b></td>
+                  </tr>
+                </tbody>
+              </table>
+
+              <h3>B2B customers (by GSTIN)</h3>
+              {data.b2bCustomers.length === 0 ? (
+                <p className="empty">No B2B invoices in this period</p>
+              ) : (
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Customer</th>
+                      <th>GSTIN</th>
+                      <th className="right">Invoices</th>
+                      <th className="right">Taxable</th>
+                      <th className="right">GST</th>
+                      <th className="right">Total sales</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.b2bCustomers.map((c) => (
+                      <tr key={c.customerId}>
+                        <td><b>{c.name}</b></td>
+                        <td>{c.gstin}</td>
+                        <td className="right">{c.invoices}</td>
+                        <td className="right">{inr(c.taxable)}</td>
+                        <td className="right">{inr(c.tax)}</td>
+                        <td className="right"><b>{inr(c.total)}</b></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          )}
+
+          {/* ===== Item-wise sales ===== */}
+          {tab === 'items' && (
+            <div className="card">
+              <p className="muted small-text" style={{ marginBottom: 12 }}>
+                Sales of every item in this period (invoice lines, before credit notes).
+              </p>
+              {data.items.length === 0 ? (
+                <p className="empty">No invoices in this period</p>
+              ) : (
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Item</th>
+                      <th className="right">Quantity</th>
+                      <th className="right">Taxable</th>
+                      <th className="right">GST</th>
+                      <th className="right">Total</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.items.map((i) => (
+                      <tr key={i.name}>
+                        <td><b>{i.name}</b></td>
+                        <td className="right">{i.quantity} {i.unit}</td>
+                        <td className="right">{inr(i.taxable)}</td>
+                        <td className="right">{inr(i.tax)}</td>
+                        <td className="right"><b>{inr(i.total)}</b></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               )}
             </div>
           )}

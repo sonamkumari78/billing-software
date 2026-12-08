@@ -1,7 +1,8 @@
 const { Op, fn, col } = require('sequelize');
 const {
-  sequelize, Invoice, InvoiceItem, Customer, Item, BusinessProfile, NumberSeries, Payment, Branch, CreditNote,
+  sequelize, Invoice, InvoiceItem, Customer, Item, BusinessProfile, NumberSeries, Payment, Branch, CreditNote, AuditLog,
 } = require('../models');
+const { logAudit } = require('../utils/audit');
 const { ensureDefaults } = require('./settingsController');
 const { calculateInvoice, round2 } = require('../utils/gst');
 const { clean } = require('../utils/validate');
@@ -213,10 +214,21 @@ async function getInvoice(req, res) {
     order: [['id', 'ASC']],
   });
 
+  // Why was it cancelled? (saved in the audit log when it was cancelled)
+  let cancelReason = null;
+  if (invoice.status === 'cancelled') {
+    const entry = await AuditLog.findOne({
+      where: { workspaceId: req.workspace.id, entity: 'invoice', entityId: invoice.id, action: 'invoice.cancelled' },
+      order: [['id', 'DESC']],
+    });
+    cancelReason = entry ? entry.details : null;
+  }
+
   res.json({
     success: true,
     data: {
       invoice,
+      cancelReason,
       payments,
       creditNotes,
       branch: branch ? { ...branch.toJSON(), stateName: stateName(branch.stateCode) } : null,
@@ -251,6 +263,9 @@ async function createInvoice(req, res) {
       );
       return inv;
     });
+
+    await logAudit(req, body.issue ? 'invoice.issued' : 'invoice.created', 'invoice', invoice.id,
+      invoice.number || 'Draft', `Total ${invoice.grandTotal}`);
 
     res.status(201).json({
       success: true,
@@ -319,6 +334,7 @@ async function issueInvoice(req, res) {
       await inv.update({ status: 'issued', number }, { transaction: t });
       return inv;
     });
+    await logAudit(req, 'invoice.issued', 'invoice', saved.id, saved.number, `Total ${saved.grandTotal}`);
     res.json({ success: true, message: `Invoice ${saved.number} issued`, data: saved });
   } catch (err) {
     return handleSaveError(err, res);
@@ -329,6 +345,12 @@ async function issueInvoice(req, res) {
 async function cancelInvoice(req, res) {
   const invoice = await findInvoice(req);
   if (!invoice) return res.status(404).json({ success: false, message: 'Invoice not found' });
+
+  // A reason is required, so we always know why an invoice was cancelled
+  const reason = clean((req.body || {}).reason);
+  if (!reason || reason.length < 3) {
+    return res.status(400).json({ success: false, message: 'Please write the reason for cancelling (at least 3 letters)' });
+  }
 
   if (invoice.status === 'draft') {
     return res.status(400).json({ success: false, message: 'A draft can be deleted instead of cancelled' });
@@ -344,6 +366,7 @@ async function cancelInvoice(req, res) {
   }
 
   await invoice.update({ status: 'cancelled' });
+  await logAudit(req, 'invoice.cancelled', 'invoice', invoice.id, invoice.number, reason.slice(0, 500));
   res.json({ success: true, message: `Invoice ${invoice.number} cancelled`, data: invoice });
 }
 
@@ -359,6 +382,7 @@ async function deleteInvoice(req, res) {
     await InvoiceItem.destroy({ where: { invoiceId: invoice.id }, transaction: t });
     await invoice.destroy({ transaction: t });
   });
+  await logAudit(req, 'invoice.deleted', 'invoice', invoice.id, 'Draft');
   res.json({ success: true, message: 'Draft deleted' });
 }
 

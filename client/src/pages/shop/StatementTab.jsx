@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import api from '../../api/axios';
+import { Download } from 'lucide-react';
 import { inr, formatDate } from '../../utils/format';
+import { downloadCsv } from '../../utils/csv';
 
 const TYPE_LABEL = { invoice: 'Invoice', credit_note: 'Credit note', payment: 'Payment' };
 
@@ -75,6 +77,18 @@ export default function StatementTab({ slug, from, to }) {
               <div className="stat-value">{inr(data.closing)}</div>
               <div className="stat-sub">{data.closing > 0.005 ? 'Customer owes this' : data.closing < -0.005 ? 'Refund due to customer' : 'All settled'}</div>
             </div>
+          </div>
+
+          <div style={{ marginBottom: 12 }}>
+            <button className="small secondary" onClick={() => downloadCsv(
+              `statement-${data.customer.name}-${data.from}-to-${data.to}.csv`,
+              ['Date', 'Type', 'Number', 'Details', 'Billed', 'Paid / credit', 'Balance'],
+              [
+                ['', '', '', 'Opening balance', '', '', data.opening],
+                ...data.rows.map((r) => [r.date, TYPE_LABEL[r.type], r.ref, r.description, r.debit, r.credit, r.balance]),
+                ['', '', '', 'Closing balance', data.totalDebit, data.totalCredit, data.closing],
+              ]
+            )}><Download size={14} /> Export to Excel (CSV)</button>
           </div>
 
           <table>

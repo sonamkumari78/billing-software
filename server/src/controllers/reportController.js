@@ -111,7 +111,7 @@ async function getReports(req, res) {
   // ----- Invoices of the period -----
   const invoices = await Invoice.findAll({
     where: { workspaceId, ...scope, status: BILLED, invoiceDate: { [Op.between]: [from, to] } },
-    attributes: ['id', 'branchId', 'customerId', 'customerName', 'subtotal', 'cgstTotal', 'sgstTotal', 'igstTotal', 'taxTotal', 'grandTotal', 'amountPaid'],
+    attributes: ['id', 'branchId', 'customerId', 'customerName', 'customerGstin', 'subtotal', 'cgstTotal', 'sgstTotal', 'igstTotal', 'taxTotal', 'grandTotal', 'amountPaid'],
     raw: true,
   });
 
@@ -154,6 +154,23 @@ async function getReports(req, res) {
   }
   const byCustomer = [...customerMap.values()].map(finish).sort((a, b) => b.total - a.total).slice(0, 50);
 
+  // ----- 2b. B2B (customer has a GSTIN) and B2C (no GSTIN) -----
+  const b2b = bucket();
+  const b2c = bucket();
+  const b2bMap = new Map();
+  for (const inv of invoices) {
+    if (inv.customerGstin) {
+      addInvoice(b2b, inv, creditMap[inv.id]);
+      if (!b2bMap.has(inv.customerId)) {
+        b2bMap.set(inv.customerId, { customerId: inv.customerId, name: inv.customerName, gstin: inv.customerGstin, ...bucket() });
+      }
+      addInvoice(b2bMap.get(inv.customerId), inv, creditMap[inv.id]);
+    } else {
+      addInvoice(b2c, inv, creditMap[inv.id]);
+    }
+  }
+  const b2bCustomers = [...b2bMap.values()].map(finish).sort((a, b) => b.total - a.total);
+
   // ----- 3. GST summary by rate (invoice lines minus credit note lines) -----
   const rateMap = new Map();
   function addToRate(l, sign) {
@@ -166,14 +183,39 @@ async function getReports(req, res) {
     r.igst += sign * Number(l.igst);
   }
 
+  // ----- 3b. Item-wise sales (same invoice lines, added up per item name) -----
+  const itemMap = new Map();
+
   if (invoices.length > 0) {
     const lines = await InvoiceItem.findAll({
       where: { invoiceId: invoices.map((i) => i.id) },
-      attributes: ['taxRate', 'taxableAmount', 'cgst', 'sgst', 'igst'],
+      attributes: ['description', 'unit', 'quantity', 'taxRate', 'taxableAmount', 'cgst', 'sgst', 'igst', 'lineTotal'],
       raw: true,
     });
-    for (const l of lines) addToRate(l, 1);
+    for (const l of lines) {
+      addToRate(l, 1);
+
+      const name = String(l.description || '').trim();
+      const key = name.toLowerCase();
+      if (!itemMap.has(key)) itemMap.set(key, { name, unit: l.unit || '', quantity: 0, taxable: 0, tax: 0, total: 0 });
+      const it = itemMap.get(key);
+      if (!it.unit && l.unit) it.unit = l.unit;
+      it.quantity += Number(l.quantity);
+      it.taxable += Number(l.taxableAmount);
+      it.tax += Number(l.cgst) + Number(l.sgst) + Number(l.igst);
+      it.total += Number(l.lineTotal);
+    }
   }
+  const items = [...itemMap.values()]
+    .map((i) => ({
+      name: i.name,
+      unit: i.unit,
+      quantity: Math.round(i.quantity * 1000) / 1000,
+      taxable: round2(i.taxable),
+      tax: round2(i.tax),
+      total: round2(i.total),
+    }))
+    .sort((a, b) => b.total - a.total);
   if (credits.noteIds.length > 0) {
     const creditLines = await CreditNoteItem.findAll({
       where: { creditNoteId: credits.noteIds },
@@ -302,6 +344,10 @@ async function getReports(req, res) {
       totals: finish(totals),
       byBranch,
       byCustomer,
+      b2b: finish(b2b),
+      b2c: finish(b2c),
+      b2bCustomers,
+      items,
       byRate,
       outstanding,
       outstandingTotal: round2(oweTotal),

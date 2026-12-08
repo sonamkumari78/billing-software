@@ -2,7 +2,7 @@
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-const { User, Workspace, Role, WorkspaceMember, PasswordOtp } = require('../models');
+const { User, Workspace, Role, WorkspaceMember, PasswordOtp, LoginAttempt } = require('../models');
 const { sendMail } = require('../services/mailer');
 
 // Helper: list of workspaces this user belongs to
@@ -26,6 +26,21 @@ async function getMyWorkspaces(userId) {
     }));
 }
 
+// 5 wrong passwords in a row → the account is locked for 15 minutes
+const MAX_FAILED = 5;
+const LOCK_MINUTES = 15;
+
+async function recordFailure(email) {
+  const [row] = await LoginAttempt.findOrCreate({ where: { email }, defaults: { failedCount: 0 } });
+  const failedCount = row.failedCount + 1;
+  if (failedCount >= MAX_FAILED) {
+    await row.update({ failedCount: 0, lockedUntil: new Date(Date.now() + LOCK_MINUTES * 60 * 1000) });
+  } else {
+    await row.update({ failedCount });
+  }
+  return MAX_FAILED - failedCount; // tries left (0 or less = just locked)
+}
+
 // POST /api/v1/auth/login
 async function login(req, res) {
   const { email, password } = req.body;
@@ -33,6 +48,17 @@ async function login(req, res) {
   // 1. CHECK input
   if (!email || !password) {
     return res.status(400).json({ success: false, message: 'Email and password are required' });
+  }
+
+  // 1b. Is this email locked because of too many wrong passwords?
+  const attempt = await LoginAttempt.findOne({ where: { email } });
+  if (attempt && attempt.lockedUntil && attempt.lockedUntil > new Date()) {
+    const minutes = Math.ceil((attempt.lockedUntil - new Date()) / 60000);
+    // 429 (not 401), so the app does not think the login has expired
+    return res.status(429).json({
+      success: false,
+      message: `Too many wrong passwords. This account is locked for ${minutes} more minute(s). You can also reset your password with "Forgot password".`,
+    });
   }
 
   // 2. FIND user
@@ -44,8 +70,13 @@ async function login(req, res) {
   // 3. CHECK password
   const ok = await bcrypt.compare(password, user.passwordHash);
   if (!ok) {
-    return res.status(401).json({ success: false, message: 'Invalid email or password' });
+    const left = await recordFailure(email);
+    const warning = left > 0 && left <= 2 ? ` ${left} attempt(s) left before the account is locked.` : '';
+    return res.status(401).json({ success: false, message: `Invalid email or password.${warning}` });
   }
+
+  // Right password → forget the earlier wrong tries
+  if (attempt) await attempt.update({ failedCount: 0, lockedUntil: null });
 
   // 4. CREATE token (valid 1 day)
   const token = jwt.sign({ id: user.id }, process.env.JWT_SECRET, { expiresIn: '1d' });

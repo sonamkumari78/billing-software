@@ -9,7 +9,6 @@ import { downloadElementAsPdf } from '../../utils/pdf';
 
 const CONFIRM = {
   issue: 'Issue this invoice? It will get a number and can no longer be edited.',
-  cancel: 'Cancel this invoice? This cannot be undone.',
   delete: 'Delete this draft?',
 };
 
@@ -38,7 +37,21 @@ export default function InvoiceView() {
   useEffect(() => { load(); }, [slug, id]);
 
   async function action(kind) {
-    if (!window.confirm(CONFIRM[kind])) return;
+    // Cancelling needs a reason (it is saved in the audit log)
+    let reason = '';
+    if (kind === 'cancel') {
+      const typed = window.prompt('Why are you cancelling this invoice? (required, this cannot be undone)');
+      if (typed === null) return; // pressed Cancel
+      reason = typed.trim();
+      if (reason.length < 3) {
+        setMessage('');
+        setError('Please write the reason for cancelling (at least 3 letters).');
+        return;
+      }
+    } else if (!window.confirm(CONFIRM[kind])) {
+      return;
+    }
+
     setBusy(true);
     setError('');
     setMessage('');
@@ -48,7 +61,7 @@ export default function InvoiceView() {
         navigate(`/w/${slug}/invoices`);
         return;
       }
-      const res = await api.post(`/w/${slug}/invoices/${id}/${kind}`); // issue or cancel
+      const res = await api.post(`/w/${slug}/invoices/${id}/${kind}`, kind === 'cancel' ? { reason } : {}); // issue or cancel
       setMessage(res.data.message);
       load();
     } catch (err) {
@@ -140,6 +153,9 @@ export default function InvoiceView() {
 
       {error && <div className="error no-print" style={{ marginBottom: 16 }}>{error}</div>}
       {message && <div className="success no-print" style={{ marginBottom: 16 }}>{message}</div>}
+      {inv.status === 'cancelled' && data.cancelReason && (
+        <div className="error no-print" style={{ marginBottom: 16 }}><b>Cancelled.</b> Reason: {data.cancelReason}</div>
+      )}
 
       {/* ===== The invoice paper (look comes from the company's template) ===== */}
       <div ref={sheetRef} className={`invoice-sheet tpl-${layout}`}>

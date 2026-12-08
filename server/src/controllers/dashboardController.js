@@ -44,10 +44,10 @@ async function getDashboard(req, res) {
   const OPEN = ['issued', 'partially_paid'];           // customer still owes money
   const overdueWhere = { workspaceId, ...scope, status: OPEN, dueDate: { [Op.lt]: today } };
 
-  // The last 6 months, oldest first (for the chart)
+  // The last 12 months, oldest first (for the chart)
   const pad = (n) => String(n).padStart(2, '0');
   const months = [];
-  for (let i = 5; i >= 0; i--) {
+  for (let i = 11; i >= 0; i--) {
     const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
     months.push({
       key: `${d.getFullYear()}-${pad(d.getMonth() + 1)}`,
@@ -55,7 +55,7 @@ async function getDashboard(req, res) {
       title: d.toLocaleString('en-IN', { month: 'long', year: 'numeric' }),
     });
   }
-  const sixMonthsAgo = `${months[0].key}-01`;
+  const yearAgo = `${months[0].key}-01`;
 
   // Payments of a branch = payments made on that branch's invoices
   const paymentWhere = { workspaceId, paymentDate: thisMonth };
@@ -63,6 +63,11 @@ async function getDashboard(req, res) {
     const rows = await Invoice.findAll({ where: { workspaceId, branchId }, attributes: ['id'] });
     paymentWhere.invoiceId = rows.map((r) => r.id);
   }
+
+  // Payments of the last 12 months (for sales vs collections)
+  const yearPayWhere = { workspaceId, paymentDate: { [Op.gte]: yearAgo } };
+  if (paymentWhere.invoiceId) yearPayWhere.invoiceId = paymentWhere.invoiceId;
+  const yearPayments = await Payment.findAll({ where: yearPayWhere, attributes: ['paymentDate', 'amount'], raw: true });
 
   const [
     receivedMonth,
@@ -100,9 +105,9 @@ async function getDashboard(req, res) {
       limit: 5,
     }),
 
-    // Every sale of the last 6 months (we add them up below, after taking credit notes off)
+    // Every sale of the last 12 months (we add them up below, after taking credit notes off)
     Invoice.findAll({
-      where: { workspaceId, ...scope, status: BILLED, invoiceDate: { [Op.gte]: sixMonthsAgo } },
+      where: { workspaceId, ...scope, status: BILLED, invoiceDate: { [Op.gte]: yearAgo } },
       attributes: ['id', 'invoiceDate', 'grandTotal', 'customerId', 'customerName'],
       raw: true,
     }),
@@ -148,9 +153,19 @@ async function getDashboard(req, res) {
     perCustomer[r.customerId].invoices += 1;
     perCustomer[r.customerId].total += net;
   }
-  const monthly = months.map((m) => ({ label: m.label, title: m.title, total: money(perMonth[m.key]) }));
+  const receivedPerMonth = {};
+  for (const p of yearPayments) {
+    const ym = String(p.paymentDate).slice(0, 7);
+    receivedPerMonth[ym] = (receivedPerMonth[ym] || 0) + Number(p.amount);
+  }
+  const monthly = months.map((m) => ({
+    label: m.label,
+    title: m.title,
+    total: money(perMonth[m.key]),
+    received: money(receivedPerMonth[m.key]),
+  }));
 
-  // Top 5 customers
+  // Top 5 customers (last 12 months)
   const topCustomers = Object.values(perCustomer)
     .sort((a, b) => b.total - a.total)
     .slice(0, 5)

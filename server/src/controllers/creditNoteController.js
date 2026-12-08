@@ -5,6 +5,7 @@ const { ensureDefaults } = require('./settingsController');
 const { getTemplateFor } = require('./invoiceTemplateController');
 const { calculateInvoice, round2 } = require('../utils/gst');
 const { clean } = require('../utils/validate');
+const { logAudit } = require('../utils/audit');
 const { branchFilter } = require('../utils/branchScope');
 const { STATES } = require('../config/states');
 
@@ -247,6 +248,7 @@ async function createCreditNote(req, res) {
       return created;
     });
 
+    await logAudit(req, 'credit_note.created', 'credit_note', note.id, note.number, `Amount ${note.grandTotal}${reason ? ` - ${reason}` : ''}`);
     res.status(201).json({ success: true, message: `Credit note ${note.number} issued`, data: note });
   } catch (err) {
     return handleError(err, res);
