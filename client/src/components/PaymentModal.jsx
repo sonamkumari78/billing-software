@@ -4,8 +4,9 @@ import api from '../api/axios';
 import { inr, today, PAYMENT_MODES } from '../utils/format';
 
 // Popup to record money received against one invoice
-export default function PaymentModal({ slug, invoice, onClose, onSaved }) {
-  const balance = Number(invoice.grandTotal) - Number(invoice.amountPaid);
+// credit = total of credit notes made on this invoice (they reduce what the customer owes)
+export default function PaymentModal({ slug, invoice, credit = 0, onClose, onSaved }) {
+  const balance = Math.max(0, Math.round((Number(invoice.grandTotal) - Number(credit) - Number(invoice.amountPaid)) * 100) / 100);
 
   const [form, setForm] = useState({
     amount: balance.toFixed(2), // default = full balance
@@ -58,6 +59,7 @@ export default function PaymentModal({ slug, invoice, onClose, onSaved }) {
 
         <p className="muted" style={{ marginTop: 0 }}>
           Invoice <b>{invoice.number}</b> · {invoice.customerName} · Balance due <b>{inr(balance)}</b>
+          {Number(credit) > 0 && <span> (after credit notes of {inr(credit)})</span>}
         </p>
 
         {error && <div className="error" style={{ marginBottom: 8 }}>{error}</div>}

@@ -91,7 +91,7 @@ export default function InvoiceView() {
   const balance = net - paid;   // negative = money to give back to the customer
   const bizAddress = [biz?.address, biz?.city, biz?.stateName, biz?.pincode].filter(Boolean).join(', ');
   const branchAddress = branch ? [branch.address, branch.city, branch.stateName].filter(Boolean).join(', ') : '';
-  const canPay = ['issued', 'partially_paid'].includes(inv.status) && can('payments', 'create');
+  const canPay = ['issued', 'partially_paid'].includes(inv.status) && can('payments', 'create') && balance > 0.005;
   const canCredit = ['issued', 'partially_paid', 'paid'].includes(inv.status) && can('invoices', 'create') && credit < Number(inv.grandTotal);
 
   async function downloadPdf() {
@@ -363,7 +363,7 @@ export default function InvoiceView() {
       )}
 
       {showPay && (
-        <PaymentModal slug={slug} invoice={inv} onClose={() => setShowPay(false)} onSaved={onPaymentSaved} />
+        <PaymentModal slug={slug} invoice={inv} credit={credit} onClose={() => setShowPay(false)} onSaved={onPaymentSaved} />
       )}
     </div>
   );
