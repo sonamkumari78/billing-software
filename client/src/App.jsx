@@ -12,6 +12,7 @@ import Users from './pages/shop/Users';
 import ForgotPassword from './pages/ForgotPassword';
 import Settings from './pages/shop/Settings';
 import Customers from './pages/shop/Customers';
+import CustomerView from './pages/shop/CustomerView';
 import Items from './pages/shop/Items';
 import Invoices from './pages/shop/Invoices';
 import InvoiceForm from './pages/shop/InvoiceForm';
@@ -58,6 +59,7 @@ export default function App() {
         <Route path="*" element={<ComingSoon />} />
         <Route path="users" element={<Users />} />
         <Route path="customers" element={<Customers />} />
+        <Route path="customers/:id" element={<CustomerView />} />
         <Route path="settings" element={<Settings />} />
         <Route path="items" element={<Items />} />
         <Route path="quotations" element={<Quotations />} />

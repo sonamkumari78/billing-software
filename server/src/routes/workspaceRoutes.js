@@ -100,6 +100,7 @@ router.get('/tax-rates', async (req, res) => {
 
 // Customers
 router.get('/customers', checkPermission('customers', 'view'), customers.listCustomers);
+router.get('/customers/:id', checkPermission('customers', 'view'), customers.getCustomer);
 router.post('/customers', checkPermission('customers', 'create'), customers.createCustomer);
 router.put('/customers/:id', checkPermission('customers', 'edit'), customers.updateCustomer);
 router.delete('/customers/:id', checkPermission('customers', 'delete'), customers.deleteCustomer);

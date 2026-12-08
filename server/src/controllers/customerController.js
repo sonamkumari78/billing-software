@@ -1,6 +1,14 @@
 const { Op } = require('sequelize');
-const { Customer, Invoice } = require('../models');
+const { Customer, Invoice, Payment, CreditNote } = require('../models');
 const { clean, checkContact } = require('../utils/validate');
+const { STATES } = require('../config/states');
+
+const BILLED = ['issued', 'partially_paid', 'paid'];
+const OPEN = ['issued', 'partially_paid'];
+
+function round2(n) {
+  return Math.round(Number(n || 0) * 100) / 100;
+}
 
 // Read + check the form. Returns { data } or { error }
 function readCustomer(body) {
@@ -50,6 +58,90 @@ async function listCustomers(req, res) {
   res.json({ success: true, data: customers });
 }
 
+// GET /w/:slug/customers/:id → the customer + totals + invoices, payments, credit notes
+async function getCustomer(req, res) {
+  const customer = await findCustomer(req);
+  if (!customer) return res.status(404).json({ success: false, message: 'Customer not found' });
+
+  // Branch staff only see this customer's documents of their own branch
+  const where = { workspaceId: req.workspace.id, customerId: customer.id };
+  if (req.member.branchId) where.branchId = req.member.branchId;
+
+  const invoices = await Invoice.findAll({
+    where,
+    attributes: ['id', 'number', 'status', 'invoiceDate', 'dueDate', 'grandTotal', 'amountPaid'],
+    order: [['id', 'DESC']],
+    limit: 200,
+    raw: true,
+  });
+  const ids = invoices.map((i) => i.id);
+  const numberOf = Object.fromEntries(invoices.map((i) => [i.id, i.number]));
+
+  let payments = [];
+  let creditNotes = [];
+  if (ids.length > 0) {
+    [payments, creditNotes] = await Promise.all([
+      Payment.findAll({
+        where: { invoiceId: ids },
+        attributes: ['id', 'number', 'invoiceId', 'paymentDate', 'amount', 'mode'],
+        order: [['paymentDate', 'DESC'], ['id', 'DESC']],
+        raw: true,
+      }),
+      CreditNote.findAll({
+        where: { invoiceId: ids },
+        attributes: ['id', 'number', 'invoiceId', 'noteDate', 'grandTotal'],
+        order: [['id', 'DESC']],
+        raw: true,
+      }),
+    ]);
+  }
+
+  // Credit notes added up per invoice
+  const creditOf = {};
+  for (const c of creditNotes) creditOf[c.invoiceId] = (creditOf[c.invoiceId] || 0) + Number(c.grandTotal);
+
+  // Totals
+  let billed = 0;
+  let billedCount = 0;
+  let credit = 0;
+  let outstanding = 0;
+  const rows = invoices.map((i) => {
+    const cr = creditOf[i.id] || 0;
+    const balance = i.status === 'cancelled' || i.status === 'draft'
+      ? 0
+      : Math.max(0, Number(i.grandTotal) - cr - Number(i.amountPaid));
+    if (BILLED.includes(i.status)) {
+      billed += Number(i.grandTotal);
+      billedCount += 1;
+      credit += cr;
+    }
+    if (OPEN.includes(i.status)) outstanding += balance;
+    return { ...i, creditTotal: round2(cr), balance: round2(balance) };
+  });
+  const received = payments.reduce((sum, p) => sum + Number(p.amount), 0);
+
+  res.json({
+    success: true,
+    data: {
+      customer: {
+        ...customer.toJSON(),
+        stateName: STATES.find((s) => s.code === customer.stateCode)?.name || '',
+      },
+      stats: {
+        invoiceCount: billedCount,
+        billed: round2(billed),
+        credit: round2(credit),
+        net: round2(billed - credit),
+        received: round2(received),
+        outstanding: round2(outstanding),
+      },
+      invoices: rows,
+      payments: payments.map((p) => ({ ...p, invoiceNumber: numberOf[p.invoiceId] || '' })),
+      creditNotes: creditNotes.map((c) => ({ ...c, invoiceNumber: numberOf[c.invoiceId] || '' })),
+    },
+  });
+}
+
 // POST /w/:slug/customers
 async function createCustomer(req, res) {
   const { data, error } = readCustomer(req.body || {});
@@ -74,15 +166,16 @@ async function updateCustomer(req, res) {
 // DELETE /w/:slug/customers/:id
 async function deleteCustomer(req, res) {
   const customer = await findCustomer(req);
-  if (!customer) return res.status(404).json({ success: false, message: 'Customer not found'});
-    const used = await Invoice.count({ where: { customerId: customer.id } });
+  if (!customer) return res.status(404).json({ success: false, message: 'Customer not found' });
+
+  // A customer with invoices cannot be deleted
+  const used = await Invoice.count({ where: { customerId: customer.id } });
   if (used) {
     return res.status(400).json({ success: false, message: `This customer has ${used} invoice(s) and cannot be deleted` });
   }
 
-  // Day 4: we will block this if the customer already has invoices
   await customer.destroy();
   res.json({ success: true, message: 'Customer deleted' });
 }
 
-module.exports = { listCustomers, createCustomer, updateCustomer, deleteCustomer };
+module.exports = { listCustomers, getCustomer, createCustomer, updateCustomer, deleteCustomer };

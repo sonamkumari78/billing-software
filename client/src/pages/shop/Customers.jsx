@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
-import { Plus, Search, Pencil, Trash2, X , KeyRound} from 'lucide-react';
+import { useParams, Link } from 'react-router-dom';
+import { Plus, Search, Pencil, Trash2, X, KeyRound } from 'lucide-react';
 import api from '../../api/axios';
 import { useShop } from '../../context/ShopContext';
 
@@ -62,7 +62,7 @@ export default function Customers() {
     }
   }
 
-    async function givePortalAccess(c) {
+  async function givePortalAccess(c) {
     if (!c.email) {
       setMessage('');
       setError('Add an email to this customer first.');
@@ -125,7 +125,7 @@ export default function Customers() {
           {customers.map((c) => (
             <tr key={c.id}>
               <td>
-                <b>{c.name}</b>
+                <Link className="link" to={`/w/${slug}/customers/${c.id}`}><b>{c.name}</b></Link>
                 {c.email && <div className="muted small-text">{c.email}</div>}
               </td>
               <td>{c.phone || '-'}</td>
@@ -134,7 +134,7 @@ export default function Customers() {
               <td>{c.city || '-'}</td>
               <td>
                 <div className="actions">
-                 {can('customers', 'edit') && (
+                  {can('customers', 'edit') && (
                     <button className="small secondary" onClick={() => givePortalAccess(c)} title="Give portal access"><KeyRound size={14} /></button>
                   )}
                   {can('customers', 'edit') && (
@@ -195,10 +195,10 @@ function CustomerForm({ slug, customer, states, defaultState, onClose, onSaved }
     try {
       if (isEdit) {
         await api.put(`/w/${slug}/customers/${customer.id}`, form);
-        onSaved('Customer updated ✅');
+        onSaved('Customer updated ');
       } else {
         await api.post(`/w/${slug}/customers`, form);
-        onSaved('Customer added ✅');
+        onSaved('Customer added ');
       }
     } catch (err) {
       setError(err.response?.data?.message || 'Cannot save');
