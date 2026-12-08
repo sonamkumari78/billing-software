@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { Building2, Percent, Hash, Plus, Trash2, FileText, ListChecks, History } from 'lucide-react';
+import { Building2, Percent, Hash, Plus, Trash2, FileText, ListChecks, History, SlidersHorizontal } from 'lucide-react';
 import InvoiceTemplateTab from './InvoiceTemplateTab';
 import OptionsTab from './OptionsTab';
 import AuditTab from './AuditTab';
+import CustomFieldsTab from './CustomFieldsTab';
 import api from '../../api/axios';
 import { useShop } from '../../context/ShopContext';
 
@@ -75,6 +76,9 @@ export default function Settings() {
         <button className={tab === 'lists' ? 'tab active' : 'tab'} onClick={() => switchTab('lists')}>
           <ListChecks size={16} /> Payment modes &amp; units
         </button>
+        <button className={tab === 'custom' ? 'tab active' : 'tab'} onClick={() => switchTab('custom')}>
+          <SlidersHorizontal size={16} /> Custom fields
+        </button>
         <button className={tab === 'audit' ? 'tab active' : 'tab'} onClick={() => switchTab('audit')}>
           <History size={16} /> Activity log
         </button>
@@ -100,6 +104,9 @@ export default function Settings() {
       )}
       {tab === 'lists' && (
         <OptionsTab slug={slug} canEdit={canEdit} onSaved={onSaved} onError={onError} />
+      )}
+      {tab === 'custom' && (
+        <CustomFieldsTab slug={slug} canEdit={canEdit} onSaved={onSaved} onError={onError} />
       )}
       {tab === 'audit' && (
         <AuditTab slug={slug} onError={onError} />

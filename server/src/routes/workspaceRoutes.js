@@ -18,6 +18,7 @@ const statement = require('../controllers/statementController');
 const portal = require('../controllers/portalController');
 const audit = require('../controllers/auditController');
 const invoiceEmail = require('../controllers/invoiceEmailController');
+const customFields = require('../controllers/customFieldController');
 
 
 const { BusinessProfile, TaxRate, Branch } = require('../models');
@@ -155,6 +156,15 @@ router.get('/dashboard', checkPermission('dashboard', 'view'), dashboard.getDash
 // Reports
 router.get('/reports/statement', checkPermission('reports', 'view'), statement.getStatement);
 router.get('/reports', checkPermission('reports', 'view'), reports.getReports);
+
+// Custom fields (extra fields on customers and items) and their saved answers
+router.get('/custom-fields', customFields.listActive);          // any member: the forms need it
+router.get('/settings/custom-fields', checkPermission('settings', 'view'), customFields.listAll);
+router.post('/settings/custom-fields', checkPermission('settings', 'edit'), customFields.createField);
+router.put('/settings/custom-fields/:id', checkPermission('settings', 'edit'), customFields.updateField);
+router.delete('/settings/custom-fields/:id', checkPermission('settings', 'edit'), customFields.deleteField);
+router.get('/custom-values/:entity/:entityId', customFields.getValues);      // permission checked inside
+router.put('/custom-values/:entity/:entityId', customFields.saveValues);     // permission checked inside
 
 // Audit log (who did what) — uses the Settings permission
 router.get('/audit-logs', checkPermission('settings', 'view'), audit.listAuditLogs);

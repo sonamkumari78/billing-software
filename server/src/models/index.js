@@ -31,6 +31,8 @@ const CreditNoteItem = require('./CreditNoteItem');
 const Option = require('./Option');
 const AuditLog = require('./AuditLog');
 const LoginAttempt = require('./LoginAttempt');
+const CustomField = require('./CustomField');
+const CustomValue = require('./CustomValue');
 
 
 // A workspace has many roles and many members
@@ -141,5 +143,5 @@ module.exports = {
   sequelize, User, Workspace, Role, WorkspaceMember, PasswordOtp,
   BusinessProfile, TaxRate, NumberSeries, Customer, Item,
   Invoice, InvoiceItem, Payment, Branch, InvoiceTemplate, Quotation, QuotationItem, CreditNote, CreditNoteItem,
-  Option, AuditLog, LoginAttempt,
+  Option, AuditLog, LoginAttempt, CustomField, CustomValue,
 };

@@ -5,6 +5,7 @@ import api from '../../api/axios';
 import { useShop } from '../../context/ShopContext';
 import { inr } from '../../utils/format';
 import Pagination, { usePaged } from '../../components/Pagination';
+import CustomFieldsInputs, { useCustomFields, missingRequired } from '../../components/CustomFieldsInputs';
 
 const DEFAULT_UNITS = ['pcs', 'nos', 'kg', 'g', 'litre', 'ml', 'box', 'pack', 'dozen', 'metre', 'hour', 'job'];
 const EMPTY = { name: '', type: 'goods', hsnCode: '', unit: 'pcs', salePrice: '', taxRateId: '', description: '' };
@@ -169,6 +170,11 @@ function ItemForm({ slug, item, taxRates, units, onClose, onSaved }) {
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
+  // The company's own extra fields
+  const [customFields, setCustomFields] = useState([]);
+  const [customValues, setCustomValues] = useState({});
+  useCustomFields(slug, 'item', item.id, setCustomFields, setCustomValues);
+
   function set(field) {
     return (e) => setForm({ ...form, [field]: e.target.value });
   }
@@ -182,15 +188,26 @@ function ItemForm({ slug, item, taxRates, units, onClose, onSaved }) {
   async function save(e) {
     e.preventDefault();
     setError('');
+
+    const missing = missingRequired(customFields, customValues);
+    if (missing) {
+      setError(`"${missing}" is required`);
+      return;
+    }
+
     setSaving(true);
     try {
+      let savedId = item.id;
       if (isEdit) {
         await api.put(`/w/${slug}/items/${item.id}`, form);
-        onSaved('Item updated ✅');
       } else {
-        await api.post(`/w/${slug}/items`, form);
-        onSaved('Item added ✅');
+        const res = await api.post(`/w/${slug}/items`, form);
+        savedId = res.data.data.id;
       }
+      if (customFields.length > 0) {
+        await api.put(`/w/${slug}/custom-values/item/${savedId}`, { values: customValues });
+      }
+      onSaved(isEdit ? 'Item updated ✅' : 'Item added ✅');
     } catch (err) {
       setError(err.response?.data?.message || 'Cannot save');
     } finally {
@@ -260,6 +277,7 @@ function ItemForm({ slug, item, taxRates, units, onClose, onSaved }) {
             <label>Description</label>
             <input value={form.description} onChange={set('description')} maxLength={255} />
           </div>
+          <CustomFieldsInputs fields={customFields} values={customValues} setValues={setCustomValues} />
         </div>
 
         <div className="modal-foot">

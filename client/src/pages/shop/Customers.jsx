@@ -4,6 +4,7 @@ import { Plus, Search, Pencil, Trash2, X, KeyRound } from 'lucide-react';
 import api from '../../api/axios';
 import { useShop } from '../../context/ShopContext';
 import Pagination, { usePaged } from '../../components/Pagination';
+import CustomFieldsInputs, { useCustomFields, missingRequired } from '../../components/CustomFieldsInputs';
 
 const EMPTY = { name: '', gstin: '', phone: '', email: '', address: '', city: '', stateCode: '', pincode: '' };
 
@@ -190,6 +191,11 @@ function CustomerForm({ slug, customer, states, defaultState, onClose, onSaved }
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
+  // The company's own extra fields
+  const [customFields, setCustomFields] = useState([]);
+  const [customValues, setCustomValues] = useState({});
+  useCustomFields(slug, 'customer', customer.id, setCustomFields, setCustomValues);
+
   function set(field) {
     return (e) => setForm({ ...form, [field]: e.target.value });
   }
@@ -197,15 +203,26 @@ function CustomerForm({ slug, customer, states, defaultState, onClose, onSaved }
   async function save(e) {
     e.preventDefault();
     setError('');
+
+    const missing = missingRequired(customFields, customValues);
+    if (missing) {
+      setError(`"${missing}" is required`);
+      return;
+    }
+
     setSaving(true);
     try {
+      let savedId = customer.id;
       if (isEdit) {
         await api.put(`/w/${slug}/customers/${customer.id}`, form);
-        onSaved('Customer updated ');
       } else {
-        await api.post(`/w/${slug}/customers`, form);
-        onSaved('Customer added ');
+        const res = await api.post(`/w/${slug}/customers`, form);
+        savedId = res.data.data.id;
       }
+      if (customFields.length > 0) {
+        await api.put(`/w/${slug}/custom-values/customer/${savedId}`, { values: customValues });
+      }
+      onSaved(isEdit ? 'Customer updated ' : 'Customer added ');
     } catch (err) {
       setError(err.response?.data?.message || 'Cannot save');
     } finally {
@@ -266,6 +283,7 @@ function CustomerForm({ slug, customer, states, defaultState, onClose, onSaved }
             <label>Pincode</label>
             <input value={form.pincode} onChange={set('pincode')} maxLength={6} />
           </div>
+          <CustomFieldsInputs fields={customFields} values={customValues} setValues={setCustomValues} />
         </div>
 
         <div className="modal-foot">

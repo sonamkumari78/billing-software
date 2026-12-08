@@ -30,6 +30,10 @@ Each company's data is separate (every row has a `workspace_id`).
 - Dashboard: sales, received, outstanding, overdue, 12 month sales vs collections, top 5 customers and items
 - Reports: branch-wise, GST summary, customers, outstanding with ageing, payments by mode, B2B / B2C, item-wise, customer statement, export to Excel (CSV)
 - Activity log (Settings): who issued, cancelled or paid what, and when
+- Per-line discounts on invoices (discount % is taken off before GST)
+- One payment from a customer shared over several unpaid invoices (oldest first)
+- Custom fields on customers and items (text, number, date, dropdown, checkbox, required)
+- Email an invoice to the customer, invitation email for new users
 - Pagination (10 per page) and an invoice date filter
 
 ## Run it on your computer
@@ -78,4 +82,4 @@ postman/         API collection
 ```
 
 ## Not built yet
-Discounts on invoices, one payment split over several invoices, custom fields, invitation links by email, emailing invoices, PDF export of reports.
+Custom fields on invoices and quotations (only customers and items have them), PDF export of reports as a file (use Print / Save as PDF), updated Postman collection.
