@@ -13,4 +13,9 @@ router.put('/workspaces/:id', c.updateWorkspace);
 router.patch('/workspaces/:id/status', c.updateWorkspaceStatus);
 router.delete('/workspaces/:id', c.deleteWorkspace);
 
+// Admins of a company
+router.get('/workspaces/:id/admins', c.listAdmins);
+router.post('/workspaces/:id/admins', c.addAdmin);
+router.delete('/workspaces/:id/admins/:memberId', c.removeAdmin);
+
 module.exports = router;

@@ -138,6 +138,108 @@ async function updateWorkspaceStatus(req, res) {
   res.json({ success: true, message: `Workspace ${status}`, data: workspace });
 }
 
+// ---------- Workspace admins (Super Admin adds / removes the admins of a company) ----------
+
+// GET /api/v1/platform/workspaces/:id/admins
+async function listAdmins(req, res) {
+  const workspace = await Workspace.findByPk(req.params.id);
+  if (!workspace) return res.status(404).json({ success: false, message: 'Workspace not found' });
+
+  const members = await WorkspaceMember.findAll({
+    where: { workspaceId: workspace.id },
+    include: [
+      { model: User, attributes: ['id', 'name', 'email', 'isActive'] },
+      { model: Role, attributes: ['id', 'name', 'isAdmin'], where: { isAdmin: true } }, // only admin roles
+    ],
+    order: [['id', 'ASC']],
+  });
+
+  res.json({
+    success: true,
+    data: members.map((m) => ({
+      memberId: m.id,
+      userId: m.User.id,
+      name: m.User.name,
+      email: m.User.email,
+      isActive: m.User.isActive && m.status === 'active',
+    })),
+  });
+}
+
+// POST /api/v1/platform/workspaces/:id/admins   body: { email, name?, password? }
+// Existing login → only the email is needed. New person → name and password too.
+async function addAdmin(req, res) {
+  const workspace = await Workspace.findByPk(req.params.id);
+  if (!workspace) return res.status(404).json({ success: false, message: 'Workspace not found' });
+
+  const body = req.body || {};
+  const email = String(body.email || '').trim();
+  const name = String(body.name || '').trim();
+  const password = String(body.password || '');
+
+  if (!/^\S+@\S+\.\S+$/.test(email)) {
+    return res.status(400).json({ success: false, message: 'A valid email is required' });
+  }
+
+  // The role that can do everything in this company (made if it is missing)
+  let adminRole = await Role.findOne({ where: { workspaceId: workspace.id, isAdmin: true } });
+  if (!adminRole) {
+    adminRole = await Role.create({ workspaceId: workspace.id, name: 'Admin', isAdmin: true, permissions: {} });
+  }
+
+  let user = await User.findOne({ where: { email } });
+  if (user && user.isSuperAdmin) {
+    return res.status(400).json({ success: false, message: 'The Super Admin cannot be a workspace admin' });
+  }
+
+  if (!user) {
+    if (!name) return res.status(400).json({ success: false, message: 'Name is required for a new person' });
+    if (password.length < 8 || !/[A-Za-z]/.test(password) || !/[0-9]/.test(password)) {
+      return res.status(400).json({ success: false, message: 'Password must be at least 8 characters with letters and numbers' });
+    }
+    user = await User.create({ name, email, passwordHash: await bcrypt.hash(password, 10) });
+  }
+
+  const member = await WorkspaceMember.findOne({ where: { workspaceId: workspace.id, userId: user.id } });
+  if (member) {
+    if (member.roleId === adminRole.id && member.status === 'active') {
+      return res.status(400).json({ success: false, message: `${user.name} is already an admin of this company` });
+    }
+    // Already in the company with another role → make them an admin
+    await member.update({ roleId: adminRole.id, status: 'active', branchId: null });
+  } else {
+    await WorkspaceMember.create({ workspaceId: workspace.id, userId: user.id, roleId: adminRole.id });
+  }
+
+  res.status(201).json({ success: true, message: `${user.name} is now an admin of ${workspace.name}` });
+}
+
+// DELETE /api/v1/platform/workspaces/:id/admins/:memberId
+async function removeAdmin(req, res) {
+  const workspace = await Workspace.findByPk(req.params.id);
+  if (!workspace) return res.status(404).json({ success: false, message: 'Workspace not found' });
+
+  const member = await WorkspaceMember.findOne({
+    where: { id: req.params.memberId, workspaceId: workspace.id },
+    include: [{ model: Role, attributes: ['id', 'isAdmin'] }, { model: User, attributes: ['id', 'name'] }],
+  });
+  if (!member || !member.Role || !member.Role.isAdmin) {
+    return res.status(404).json({ success: false, message: 'Admin not found' });
+  }
+
+  // At least one active admin must remain
+  const others = await WorkspaceMember.count({
+    where: { workspaceId: workspace.id, status: 'active', id: { [Op.ne]: member.id } },
+    include: [{ model: Role, attributes: [], where: { isAdmin: true } }],
+  });
+  if (others === 0) {
+    return res.status(400).json({ success: false, message: 'At least one admin must remain. Add another admin first.' });
+  }
+
+  await member.destroy();
+  res.json({ success: true, message: `${member.User.name} was removed from this company` });
+}
+
 // DELETE /api/v1/platform/workspaces/:id   body: { confirmSlug: "derma" }
 // Deletes the workspace AND all its data (customers, invoices, payments ...). Cannot be undone.
 async function deleteWorkspace(req, res) {
@@ -300,4 +402,7 @@ async function getStats(req, res) {
   });
 }
 
-module.exports = { createWorkspace, listWorkspaces, updateWorkspace, updateWorkspaceStatus, deleteWorkspace, getStats };
+module.exports = {
+  createWorkspace, listWorkspaces, updateWorkspace, updateWorkspaceStatus, deleteWorkspace, getStats,
+  listAdmins, addAdmin, removeAdmin,
+};

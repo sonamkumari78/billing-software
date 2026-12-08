@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { X, Pencil, Trash2, Link2, Power, Search, Plus } from 'lucide-react';
+import { X, Pencil, Trash2, Link2, Power, Search, Plus, UserCog } from 'lucide-react';
 import api from '../../api/axios';
 import ThemeFields from '../../components/ThemeFields';
+import AdminsModal from './AdminsModal';
 
 function Avatar({ name, color, logo }) {
   return (
@@ -30,6 +31,9 @@ export default function Workspaces() {
   const [form, setForm] = useState({ name: '', theme: {} });
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
+
+  // Admins popup (the company whose admins are shown)
+  const [adminsOf, setAdminsOf] = useState(null);
 
   async function load() {
     try {
@@ -166,6 +170,7 @@ export default function Workspaces() {
               <td>
                 <div className="row-actions" style={{ justifyContent: 'flex-end' }}>
                   <button className="small secondary" title="Copy login link" onClick={() => copyLink(w)}><Link2 size={15} /></button>
+                  <button className="small secondary" title="Admins" onClick={() => setAdminsOf(w)}><UserCog size={15} /></button>
                   <button className="small secondary" title="Edit" onClick={() => openEdit(w)}><Pencil size={15} /></button>
                   <button className="small secondary" title={w.status === 'active' ? 'Suspend' : 'Activate'} onClick={() => toggleStatus(w)}>
                     <Power size={15} />
@@ -202,6 +207,11 @@ export default function Workspaces() {
             </div>
           </form>
         </div>
+      )}
+
+      {/* ---------- Admins popup ---------- */}
+      {adminsOf && (
+        <AdminsModal workspace={adminsOf} onClose={() => setAdminsOf(null)} onChanged={load} />
       )}
     </div>
   );
