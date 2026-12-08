@@ -59,6 +59,13 @@ export default function CustomerView() {
           <div className="stat-value">{inr(stats.outstanding)}</div>
           <div className="stat-sub">{stats.outstanding > 0 ? 'Still to be paid' : 'Nothing due'}</div>
         </div>
+        {stats.refundDue > 0 && (
+          <div className="stat-card warn">
+            <div className="stat-label">Refund due</div>
+            <div className="stat-value">{inr(stats.refundDue)}</div>
+            <div className="stat-sub">Paid more than owed (after credit notes)</div>
+          </div>
+        )}
       </div>
 
       {/* ===== Invoices ===== */}
@@ -84,7 +91,9 @@ export default function CustomerView() {
                   <td>{formatDate(inv.invoiceDate)}</td>
                   <td>{formatDate(inv.dueDate)}</td>
                   <td className="right">{inr(inv.grandTotal)}</td>
-                  <td className="right">{inr(inv.balance)}</td>
+                  <td className="right">
+                    {inv.refund > 0 ? <b>Refund {inr(inv.refund)}</b> : inr(inv.balance)}
+                  </td>
                   <td><span className={`badge ${s.key}`}>{s.label}</span></td>
                 </tr>
               );

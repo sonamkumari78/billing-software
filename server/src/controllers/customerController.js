@@ -105,18 +105,22 @@ async function getCustomer(req, res) {
   let billedCount = 0;
   let credit = 0;
   let outstanding = 0;
+  let refundDue = 0;
   const rows = invoices.map((i) => {
     const cr = creditOf[i.id] || 0;
-    const balance = i.status === 'cancelled' || i.status === 'draft'
-      ? 0
-      : Math.max(0, Number(i.grandTotal) - cr - Number(i.amountPaid));
-    if (BILLED.includes(i.status)) {
+    const isBilled = BILLED.includes(i.status);
+    const net = Number(i.grandTotal) - cr;                      // what the customer must pay after credit notes
+    const balance = isBilled ? Math.max(0, net - Number(i.amountPaid)) : 0;       // still to be paid
+    const refund = isBilled ? Math.max(0, Number(i.amountPaid) - net) : 0;        // we must give back
+
+    if (isBilled) {
       billed += Number(i.grandTotal);
       billedCount += 1;
       credit += cr;
+      refundDue += refund;
     }
     if (OPEN.includes(i.status)) outstanding += balance;
-    return { ...i, creditTotal: round2(cr), balance: round2(balance) };
+    return { ...i, creditTotal: round2(cr), balance: round2(balance), refund: round2(refund) };
   });
   const received = payments.reduce((sum, p) => sum + Number(p.amount), 0);
 
@@ -134,6 +138,7 @@ async function getCustomer(req, res) {
         net: round2(billed - credit),
         received: round2(received),
         outstanding: round2(outstanding),
+        refundDue: round2(refundDue),
       },
       invoices: rows,
       payments: payments.map((p) => ({ ...p, invoiceNumber: numberOf[p.invoiceId] || '' })),
