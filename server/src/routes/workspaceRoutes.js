@@ -28,6 +28,8 @@ const quotations = require('../controllers/quotationController');
 
 const creditNotes = require('../controllers/creditNoteController');
 
+const options = require('../controllers/optionController');
+
 // Every shop API: logged in + member of this shop
 router.use(auth, loadWorkspace);
 
@@ -72,6 +74,13 @@ router.post('/settings/tax-rates', checkPermission('settings', 'edit'), settings
 router.put('/settings/tax-rates/:id', checkPermission('settings', 'edit'), settings.updateTaxRate);
 router.delete('/settings/tax-rates/:id', checkPermission('settings', 'edit'), settings.deleteTaxRate);
 router.put('/settings/series/:id', checkPermission('settings', 'edit'), settings.updateSeries);
+
+// Payment modes and units (lists the company manages)
+router.get('/options', options.listActive); // any member — used by the payment and item forms
+router.get('/settings/options', checkPermission('settings', 'view'), options.listAll);
+router.post('/settings/options', checkPermission('settings', 'edit'), options.createOption);
+router.put('/settings/options/:id', checkPermission('settings', 'edit'), options.updateOption);
+router.delete('/settings/options/:id', checkPermission('settings', 'edit'), options.deleteOption);
 
 // States list + this shop's state (any member can read it — used by forms)
 router.get('/states', async (req, res) => {
