@@ -130,3 +130,36 @@ async function getDashboard(req, res) {
   }
   const open = owed(openInvoices);
   const late = owed(overdueRows);
+
+  // Sales per month = invoices - credit notes (months with no sales = 0)
+  const perMonth = {};
+  let salesMonth = 0;
+  for (const r of soldRows) {
+    const net = Number(r.grandTotal) - (credit[r.id] || 0);
+    const ym = String(r.invoiceDate).slice(0, 7); // "2026-12"
+    perMonth[ym] = (perMonth[ym] || 0) + net;
+    if (r.invoiceDate >= monthStart && r.invoiceDate < nextMonthStart) salesMonth += net;
+  }
+  const monthly = months.map((m) => ({ label: m.label, title: m.title, total: money(perMonth[m.key]) }));
+
+  res.json({
+    success: true,
+    data: {
+      branchId,
+      monthLabel: now.toLocaleString('en-IN', { month: 'long', year: 'numeric' }),
+      salesMonth: money(salesMonth),
+      receivedMonth: money(receivedMonth),
+      outstanding: open.total,
+      openCount: open.count,
+      overdue: late.total,
+      overdueCount: late.count,
+      draftCount,
+      customerCount,
+      monthly,
+      recentInvoices,
+      overdueInvoices,
+    },
+  });
+}
+
+module.exports = { getDashboard };
