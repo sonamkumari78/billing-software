@@ -3,6 +3,7 @@ import { useParams, Link } from 'react-router-dom';
 import { Search } from 'lucide-react';
 import api from '../../api/axios';
 import { inr, formatDate, modeLabel } from '../../utils/format';
+import Pagination, { usePaged } from '../../components/Pagination';
 
 export default function Payments() {
   const { slug } = useParams();
@@ -10,6 +11,9 @@ export default function Payments() {
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+
+  // 10 payments per page
+  const paged = usePaged(payments, search);
 
   useEffect(() => {
     const timer = setTimeout(async () => {
@@ -59,7 +63,7 @@ export default function Payments() {
           </tr>
         </thead>
         <tbody>
-          {payments.map((p) => (
+          {paged.rows.map((p) => (
             <tr key={p.id}>
               <td>{formatDate(p.paymentDate)}</td>
               <td><b>{p.number}</b></td>
@@ -81,6 +85,8 @@ export default function Payments() {
           )}
         </tbody>
       </table>
+
+      <Pagination {...paged} />
     </div>
   );
 }

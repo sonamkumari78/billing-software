@@ -4,6 +4,7 @@ import { Plus, Search } from 'lucide-react';
 import api from '../../api/axios';
 import { useShop } from '../../context/ShopContext';
 import { inr, formatDate, invoiceStatus } from '../../utils/format';
+import Pagination, { usePaged } from '../../components/Pagination';
 
 const FILTERS = [
   { value: '', label: 'All' },
@@ -22,6 +23,8 @@ export default function Invoices() {
   const [invoices, setInvoices] = useState([]);
   const [status, setStatus] = useState('');
   const [search, setSearch] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -47,13 +50,24 @@ export default function Invoices() {
     return () => clearTimeout(timer);
   }, [slug, status, search, branchId]);
 
+  // Date range (From / To are both included)
+  const inRange = invoices.filter((inv) => {
+    const d = String(inv.invoiceDate || '').slice(0, 10);
+    if (from && d < from) return false;
+    if (to && d > to) return false;
+    return true;
+  });
+
+  // 10 invoices per page; any filter change goes back to page 1
+  const paged = usePaged(inRange, `${status}|${search}|${branchId}|${from}|${to}`);
+
   return (
     <div>
       <div className="topbar">
         <div style={{ display: 'block' }}>
           <h2>Invoices</h2>
           <p className="muted small-text">
-            {invoices.length} invoice(s){showBranch && ` · ${branchName ? `Branch: ${branchName}` : 'All branches'}`}
+            {inRange.length} invoice(s){showBranch && ` · ${branchName ? `Branch: ${branchName}` : 'All branches'}`}
           </p>
         </div>
         <div>
@@ -75,6 +89,17 @@ export default function Invoices() {
         ))}
       </div>
 
+      {/* Date filter */}
+      <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 14, flexWrap: 'wrap' }}>
+        <span className="muted small-text">Invoice date</span>
+        <input type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} style={{ width: 'auto' }} />
+        <span className="muted small-text">to</span>
+        <input type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} style={{ width: 'auto' }} />
+        {(from || to) && (
+          <button className="small secondary" onClick={() => { setFrom(''); setTo(''); }}>Clear dates</button>
+        )}
+      </div>
+
       {error && <div className="error" style={{ marginBottom: 16 }}>{error}</div>}
 
       <table>
@@ -91,7 +116,7 @@ export default function Invoices() {
           </tr>
         </thead>
         <tbody>
-          {invoices.map((inv) => {
+          {paged.rows.map((inv) => {
             const s = invoiceStatus(inv);
             // Balance = invoice total - credit notes - payments (never below 0)
             const balance = inv.status === 'cancelled'
@@ -110,11 +135,13 @@ export default function Invoices() {
               </tr>
             );
           })}
-          {!loading && invoices.length === 0 && (
+          {!loading && inRange.length === 0 && (
             <tr><td colSpan={showBranch ? 8 : 7} className="empty">No invoices here yet.</td></tr>
           )}
         </tbody>
       </table>
+
+      <Pagination {...paged} />
     </div>
   );
 }

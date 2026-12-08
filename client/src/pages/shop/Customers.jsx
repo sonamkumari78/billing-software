@@ -3,6 +3,7 @@ import { useParams, Link } from 'react-router-dom';
 import { Plus, Search, Pencil, Trash2, X, KeyRound } from 'lucide-react';
 import api from '../../api/axios';
 import { useShop } from '../../context/ShopContext';
+import Pagination, { usePaged } from '../../components/Pagination';
 
 const EMPTY = { name: '', gstin: '', phone: '', email: '', address: '', city: '', stateCode: '', pincode: '' };
 
@@ -18,6 +19,9 @@ export default function Customers() {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(null); // null = popup closed, {} = new, {id...} = edit
+
+  // 10 customers per page
+  const paged = usePaged(customers, search);
 
   async function load() {
     setLoading(true);
@@ -122,7 +126,7 @@ export default function Customers() {
           </tr>
         </thead>
         <tbody>
-          {customers.map((c) => (
+          {paged.rows.map((c) => (
             <tr key={c.id}>
               <td>
                 <Link className="link" to={`/w/${slug}/customers/${c.id}`}><b>{c.name}</b></Link>
@@ -156,6 +160,8 @@ export default function Customers() {
           )}
         </tbody>
       </table>
+
+      <Pagination {...paged} />
 
       {editing && (
         <CustomerForm

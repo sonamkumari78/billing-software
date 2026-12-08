@@ -4,6 +4,7 @@ import { Plus, Search, Pencil, Trash2, X } from 'lucide-react';
 import api from '../../api/axios';
 import { useShop } from '../../context/ShopContext';
 import { inr } from '../../utils/format';
+import Pagination, { usePaged } from '../../components/Pagination';
 
 const DEFAULT_UNITS = ['pcs', 'nos', 'kg', 'g', 'litre', 'ml', 'box', 'pack', 'dozen', 'metre', 'hour', 'job'];
 const EMPTY = { name: '', type: 'goods', hsnCode: '', unit: 'pcs', salePrice: '', taxRateId: '', description: '' };
@@ -20,6 +21,9 @@ export default function Items() {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(null); // null = closed, {} = new, {id...} = edit
+
+  // 10 items per page
+  const paged = usePaged(items, search);
 
   async function load() {
     setLoading(true);
@@ -105,7 +109,7 @@ export default function Items() {
           </tr>
         </thead>
         <tbody>
-          {items.map((i) => {
+          {paged.rows.map((i) => {
             const rate = i.TaxRate ? Number(i.TaxRate.rate) : 0;
             const withTax = Number(i.salePrice) * (1 + rate / 100);
             return (
@@ -141,6 +145,8 @@ export default function Items() {
           )}
         </tbody>
       </table>
+
+      <Pagination {...paged} />
 
       {editing && (
         <ItemForm slug={slug} item={editing} taxRates={taxRates} units={units} onClose={() => setEditing(null)} onSaved={onSaved} />
