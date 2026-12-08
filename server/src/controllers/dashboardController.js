@@ -156,7 +156,8 @@ async function getDashboard(req, res) {
     .slice(0, 5)
     .map((c) => ({ ...c, total: money(c.total) }));
 
-  // Top 5 items = the lines of those same invoices, added up per item
+  // Top 5 items = the lines of those same invoices, added up per item NAME
+  // (the same product typed by hand or picked from the list is one row)
   const lineRows = soldRows.length === 0 ? [] : await InvoiceItem.findAll({
     where: { invoiceId: soldRows.map((r) => r.id) },
     attributes: ['itemId', 'description', 'unit', 'quantity', 'taxableAmount'],
@@ -164,8 +165,10 @@ async function getDashboard(req, res) {
   });
   const perItem = {};
   for (const l of lineRows) {
-    const key = l.itemId ? `i${l.itemId}` : `d${l.description}`; // saved item, or typed description
-    if (!perItem[key]) perItem[key] = { name: l.description, unit: l.unit, quantity: 0, total: 0 };
+    const name = String(l.description || '').trim();
+    const key = name.toLowerCase();
+    if (!perItem[key]) perItem[key] = { name, unit: l.unit, quantity: 0, total: 0 };
+    if (!perItem[key].unit && l.unit) perItem[key].unit = l.unit;
     perItem[key].quantity += Number(l.quantity);
     perItem[key].total += Number(l.taxableAmount);
   }
