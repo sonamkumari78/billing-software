@@ -69,6 +69,24 @@ export default function ShopLayout() {
       .finally(() => setBranchReady(true));
   }, [slug]);
 
+  // Load the branches again (after a branch is added, edited or deleted).
+  // No "Loading..." screen here, so the page you are on stays as it is.
+  async function reloadBranches() {
+    try {
+      const res = await api.get(`/w/${slug}/branches/active`);
+      const { branches: list, lockedBranchId: locked } = res.data.data;
+      setBranches(list);
+      setLockedBranchId(locked);
+      // keep the chosen branch if it still exists, otherwise go back to "All branches"
+      setBranchIdState((current) => {
+        if (locked) return String(locked);
+        return list.some((b) => String(b.id) === String(current)) ? current : '';
+      });
+    } catch (err) {
+      // if it fails the old list stays
+    }
+  }
+
   function setBranchId(value) {
     setBranchIdState(value);
     localStorage.setItem(`branch-${slug}`, value);
@@ -152,6 +170,7 @@ export default function ShopLayout() {
         branchId,
         setBranchId,
         lockedBranchId,
+        reloadBranches,
       }}
     >
       <div className="shop-layout">

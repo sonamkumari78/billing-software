@@ -8,7 +8,7 @@ const EMPTY = { name: '', code: '', phone: '', address: '', city: '', stateCode:
 
 export default function Branches() {
   const { slug } = useParams();
-  const { can } = useShop();
+  const { can, reloadBranches } = useShop();
 
   const [branches, setBranches] = useState([]);
   const [states, setStates] = useState([]);
@@ -64,6 +64,7 @@ export default function Branches() {
       setMessage(editing.id ? 'Branch updated' : 'Branch added');
       setError('');
       load();
+      reloadBranches(); // update the sidebar switcher and the invoice branch dropdown
     } catch (err) {
       setFormError(err.response?.data?.message || 'Could not save');
     } finally {
@@ -78,6 +79,7 @@ export default function Branches() {
       setError('');
       setMessage('Branch deleted');
       load();
+      reloadBranches();
     } catch (err) {
       setMessage('');
       setError(err.response?.data?.message || 'Could not delete');
