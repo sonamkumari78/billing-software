@@ -12,7 +12,10 @@ function calculateInvoice(lines, isInterState) {
   let igstTotal = 0;
 
   const result = lines.map((line) => {
-    const taxableAmount = round2(line.quantity * line.rate);
+    // Discount % is taken off the price before GST is added
+    const discount = Math.min(100, Math.max(0, Number(line.discountPercent) || 0));
+    const gross = line.quantity * line.rate;
+    const taxableAmount = round2(gross - (gross * discount) / 100);
     const tax = round2((taxableAmount * line.taxRate) / 100);
 
     let cgst = 0;

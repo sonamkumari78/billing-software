@@ -149,6 +149,7 @@ async function creditable(req, res) {
         unit: l.unit,
         rate: l.rate,
         taxRate: l.taxRate,
+        discountPercent: Number(l.discountPercent || 0),
         quantity: Number(l.quantity),
         remaining: round3(Number(l.quantity) - (done[l.id] || 0)),
       })),
@@ -203,6 +204,7 @@ async function createCreditNote(req, res) {
           quantity,
           rate: Number(src.rate),
           taxRate: Number(src.taxRate),
+          discountPercent: Number(src.discountPercent || 0), // credit at the same discounted price
         });
       }
 

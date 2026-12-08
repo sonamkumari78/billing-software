@@ -7,7 +7,7 @@ import { useShop } from '../../context/ShopContext';
 import { inr, today, addDays } from '../../utils/format';
 import { calculateInvoice } from '../../utils/gst';
 
-const NEW_LINE = { itemId: '', description: '', hsnCode: '', unit: '', quantity: 1, rate: '', taxRate: 0 };
+const NEW_LINE = { itemId: '', description: '', hsnCode: '', unit: '', quantity: 1, rate: '', taxRate: 0, discountPercent: 0 };
 
 export default function InvoiceForm() {
   const { slug, id } = useParams(); // id exists → editing a draft
@@ -69,6 +69,7 @@ export default function InvoiceForm() {
             quantity: Number(l.quantity),
             rate: Number(l.rate),
             taxRate: Number(l.taxRate),
+            discountPercent: Number(l.discountPercent) || 0,
           })));
         }
       } catch (err) {
@@ -116,6 +117,7 @@ export default function InvoiceForm() {
       quantity: Number(l.quantity) || 0,
       rate: Number(l.rate) || 0,
       taxRate: Number(l.taxRate) || 0,
+      discountPercent: Number(l.discountPercent) || 0,
     })),
     isInterState
   );
@@ -246,6 +248,7 @@ export default function InvoiceForm() {
               <th style={{ width: 90 }}>Qty</th>
               <th style={{ width: 90 }}>Unit</th>
               <th style={{ width: 130 }}>Price</th>
+              <th style={{ width: 90 }}>Disc %</th>
               <th style={{ width: 100 }}>GST %</th>
               <th className="right" style={{ width: 130 }}>Amount</th>
               <th style={{ width: 50 }}></th>
@@ -298,6 +301,16 @@ export default function InvoiceForm() {
                     step="0.01"
                     value={l.rate}
                     onChange={(e) => updateLine(index, { rate: e.target.value })}
+                  />
+                </td>
+                <td>
+                  <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.01"
+                    value={l.discountPercent}
+                    onChange={(e) => updateLine(index, { discountPercent: e.target.value })}
                   />
                 </td>
                 <td>

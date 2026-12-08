@@ -2,6 +2,7 @@ const express = require('express');
 const cors = require('cors');
 require('dotenv').config();
 const { sequelize } = require('./models');
+const { ensureColumns } = require('./config/migrate');
 
 
 const app = express();
@@ -53,6 +54,7 @@ sequelize
     console.log('Database connected');
     return sequelize.sync(); // creates tables if they don't exist
   })
+  .then(() => ensureColumns()) // adds new columns to old tables
   .then(() => {
     console.log(' Tables ready');
     app.listen(PORT, (err) => {

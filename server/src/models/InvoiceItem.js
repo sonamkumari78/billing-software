@@ -14,6 +14,7 @@ const InvoiceItem = sequelize.define('InvoiceItem', {
   quantity: { type: DataTypes.DECIMAL(12, 3), allowNull: false },
   rate: { type: DataTypes.DECIMAL(12, 2), allowNull: false },
   taxRate: { type: DataTypes.DECIMAL(5, 2), allowNull: false, defaultValue: 0 },
+  discountPercent: { type: DataTypes.DECIMAL(5, 2), allowNull: false, defaultValue: 0 }, // % off the price, before GST
   taxableAmount: money(),
   cgst: money(),
   sgst: money(),

@@ -33,6 +33,7 @@ export default function CreditNoteForm() {
       quantity: Number(qty[l.invoiceItemId]) || 0,
       rate: Number(l.rate),
       taxRate: Number(l.taxRate),
+      discountPercent: Number(l.discountPercent) || 0,
     })),
     invoice.isInterState
   );

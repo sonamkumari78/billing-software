@@ -50,11 +50,13 @@ async function readInvoice(body, workspace, member) {
     const quantity = Number(l.quantity);
     const rate = Number(l.rate);
     const taxRate = Number(l.taxRate || 0);
+    const discountPercent = Number(l.discountPercent || 0);
 
     if (!description) return { error: `Line ${row}: item name is required` };
     if (!(quantity > 0)) return { error: `Line ${row}: quantity must be more than 0` };
     if (Number.isNaN(rate) || rate < 0) return { error: `Line ${row}: price must be 0 or more` };
     if (Number.isNaN(taxRate) || taxRate < 0 || taxRate > 100) return { error: `Line ${row}: GST % is not valid` };
+    if (Number.isNaN(discountPercent) || discountPercent < 0 || discountPercent > 100) return { error: `Line ${row}: discount % must be between 0 and 100` };
 
     lines.push({
       itemId: l.itemId ? Number(l.itemId) : null,
@@ -64,6 +66,7 @@ async function readInvoice(body, workspace, member) {
       quantity: Math.round(quantity * 1000) / 1000,
       rate: round2(rate),
       taxRate: round2(taxRate),
+      discountPercent: round2(discountPercent),
     });
   }
 

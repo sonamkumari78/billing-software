@@ -251,7 +251,7 @@ export default function InvoiceView() {
                 <td>{l.description}</td>
                 {showHsn && <td>{l.hsnCode || '-'}</td>}
                 <td className="right">{Number(l.quantity)} {l.unit}</td>
-                <td className="right">{inr(l.rate)}</td>
+                <td className="right">{inr(l.rate)}{Number(l.discountPercent) > 0 && <div className="muted small-text">{Number(l.discountPercent)}% off</div>}</td>
                 <td className="right">{inr(l.taxableAmount)}</td>
                 {inv.isInterState ? (
                   <td className="right">{inr(l.igst)}<div className="muted small-text">{Number(l.taxRate)}%</div></td>
