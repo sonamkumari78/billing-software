@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { Building2, Receipt, Users, Clock, Wallet } from 'lucide-react';
+import { Building2, Receipt, Users, Clock, Wallet, FileText } from 'lucide-react';
 import api from '../../api/axios';
 import { useShop } from '../../context/ShopContext';
 import { inr, formatDate } from '../../utils/format';
+import StatementTab from './StatementTab';
 
 function ymd(d) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -105,6 +106,9 @@ export default function Reports() {
             </button>
             <button className={tab === 'payments' ? 'tab active' : 'tab'} onClick={() => setTab('payments')}>
               <Wallet size={16} /> Payments
+            </button>
+            <button className={tab === 'statement' ? 'tab active' : 'tab'} onClick={() => setTab('statement')}>
+              <FileText size={16} /> Statement
             </button>
           </div>
 
@@ -345,6 +349,9 @@ export default function Reports() {
               )}
             </div>
           )}
+
+          {/* ===== Customer statement ===== */}
+          {tab === 'statement' && <StatementTab slug={slug} from={from} to={to} />}
         </>
       )}
     </div>

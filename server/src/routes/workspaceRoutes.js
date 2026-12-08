@@ -14,6 +14,7 @@ const dashboard = require('../controllers/dashboardController');
 const branches = require('../controllers/branchController');
 const invoiceTemplate = require('../controllers/invoiceTemplateController');
 const reports = require('../controllers/reportController');
+const statement = require('../controllers/statementController');
 const portal = require('../controllers/portalController');
 
 
@@ -148,6 +149,7 @@ router.delete('/payments/:id', checkPermission('payments', 'delete'), payments.d
 router.get('/dashboard', checkPermission('dashboard', 'view'), dashboard.getDashboard);
 
 // Reports
+router.get('/reports/statement', checkPermission('reports', 'view'), statement.getStatement);
 router.get('/reports', checkPermission('reports', 'view'), reports.getReports);
 
 // Active branches (any member can read — used by the invoice form and user form).
