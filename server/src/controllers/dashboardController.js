@@ -1,5 +1,5 @@
-const { Op, fn, col } = require('sequelize');
-const { Invoice, Payment, Customer } = require('../models');
+const { Op } = require('sequelize');
+const { Invoice, Payment, Customer, CreditNote } = require('../models');
 const { branchFilter } = require('../utils/branchScope');
 
 // Today's date as "2026-12-04"
@@ -11,6 +11,19 @@ function localDate(d = new Date()) {
 // SUM gives null when there are no rows → make it 0
 function money(value) {
   return Math.round(Number(value || 0) * 100) / 100;
+}
+
+// Credit notes added up per invoice → { invoiceId: total }
+async function creditTotals(workspaceId, invoiceIds) {
+  const map = {};
+  if (invoiceIds.length === 0) return map;
+  const rows = await CreditNote.findAll({
+    where: { workspaceId, invoiceId: invoiceIds },
+    attributes: ['invoiceId', 'grandTotal'],
+    raw: true,
+  });
+  for (const r of rows) map[r.invoiceId] = (map[r.invoiceId] || 0) + Number(r.grandTotal);
+  return map;
 }
 
 // ---------- GET /w/:slug/dashboard?branchId=2 ----------
@@ -43,7 +56,6 @@ async function getDashboard(req, res) {
     });
   }
   const sixMonthsAgo = `${months[0].key}-01`;
-  const monthExpr = fn('DATE_FORMAT', col('invoice_date'), '%Y-%m');
 
   // Payments of a branch = payments made on that branch's invoices
   const paymentWhere = { workspaceId, paymentDate: thisMonth };
@@ -53,23 +65,24 @@ async function getDashboard(req, res) {
   }
 
   const [
-    salesMonth, receivedMonth,
-    openTotal, openPaid, openCount,
-    overdueTotal, overduePaid, overdueCount,
+    receivedMonth,
+    openInvoices, overdueRows,
     draftCount, customerCount,
     recentInvoices, overdueInvoices,
-    monthlyRows,
+    soldRows,
   ] = await Promise.all([
-    Invoice.sum('grandTotal', { where: { workspaceId, ...scope, status: BILLED, invoiceDate: thisMonth } }),
     Payment.sum('amount', { where: paymentWhere }),
 
-    Invoice.sum('grandTotal', { where: { workspaceId, ...scope, status: OPEN } }),
-    Invoice.sum('amountPaid', { where: { workspaceId, ...scope, status: OPEN } }),
-    Invoice.count({ where: { workspaceId, ...scope, status: OPEN } }),
-
-    Invoice.sum('grandTotal', { where: overdueWhere }),
-    Invoice.sum('amountPaid', { where: overdueWhere }),
-    Invoice.count({ where: overdueWhere }),
+    Invoice.findAll({
+      where: { workspaceId, ...scope, status: OPEN },
+      attributes: ['id', 'grandTotal', 'amountPaid'],
+      raw: true,
+    }),
+    Invoice.findAll({
+      where: overdueWhere,
+      attributes: ['id', 'grandTotal', 'amountPaid'],
+      raw: true,
+    }),
 
     Invoice.count({ where: { workspaceId, ...scope, status: 'draft' } }),
     Customer.count({ where: { workspaceId } }), // customers are shared by all branches
@@ -87,38 +100,33 @@ async function getDashboard(req, res) {
       limit: 5,
     }),
 
+    // Every sale of the last 6 months (we add them up below, after taking credit notes off)
     Invoice.findAll({
       where: { workspaceId, ...scope, status: BILLED, invoiceDate: { [Op.gte]: sixMonthsAgo } },
-      attributes: [[monthExpr, 'ym'], [fn('SUM', col('grand_total')), 'total']],
-      group: [monthExpr],
+      attributes: ['id', 'invoiceDate', 'grandTotal'],
       raw: true,
     }),
   ]);
 
-  // Sales per month (months with no sales = 0)
-  const monthly = months.map((m) => {
-    const row = monthlyRows.find((r) => r.ym === m.key);
-    return { label: m.label, title: m.title, total: money(row?.total) };
-  });
+  // Credit notes of the invoices we need
+  const credit = await creditTotals(workspaceId, [
+    ...soldRows.map((r) => r.id),
+    ...openInvoices.map((r) => r.id),
+    ...overdueRows.map((r) => r.id),
+  ]);
 
-  res.json({
-    success: true,
-    data: {
-      branchId,
-      monthLabel: now.toLocaleString('en-IN', { month: 'long', year: 'numeric' }),
-      salesMonth: money(salesMonth),
-      receivedMonth: money(receivedMonth),
-      outstanding: money(money(openTotal) - money(openPaid)),
-      openCount,
-      overdue: money(money(overdueTotal) - money(overduePaid)),
-      overdueCount,
-      draftCount,
-      customerCount,
-      monthly,
-      recentInvoices,
-      overdueInvoices,
-    },
-  });
-}
-
-module.exports = { getDashboard };
+  // Net amount still owed on a list of invoices (total - credit notes - paid)
+  function owed(rows) {
+    let total = 0;
+    let count = 0;
+    for (const r of rows) {
+      const balance = Number(r.grandTotal) - (credit[r.id] || 0) - Number(r.amountPaid);
+      if (balance > 0.005) {
+        total += balance;
+        count += 1;
+      }
+    }
+    return { total: money(total), count };
+  }
+  const open = owed(openInvoices);
+  const late = owed(overdueRows);

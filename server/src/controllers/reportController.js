@@ -1,5 +1,5 @@
-const { Op } = require('sequelize');
-const { Invoice, InvoiceItem, Branch } = require('../models');
+const { Op, fn, col } = require('sequelize');
+const { Invoice, InvoiceItem, Branch, CreditNote, CreditNoteItem } = require('../models');
 const { branchFilter } = require('../utils/branchScope');
 const { clean } = require('../utils/validate');
 
@@ -21,14 +21,16 @@ function bucket() {
   return { invoices: 0, taxable: 0, cgst: 0, sgst: 0, igst: 0, tax: 0, total: 0, paid: 0 };
 }
 
-function addInvoice(b, inv) {
+// Add one invoice, and take away its credit notes (cr) so the numbers are NET
+function addInvoice(b, inv, cr) {
+  const c = cr || {};
   b.invoices += 1;
-  b.taxable += Number(inv.subtotal);
-  b.cgst += Number(inv.cgstTotal);
-  b.sgst += Number(inv.sgstTotal);
-  b.igst += Number(inv.igstTotal);
-  b.tax += Number(inv.taxTotal);
-  b.total += Number(inv.grandTotal);
+  b.taxable += Number(inv.subtotal) - Number(c.subtotal || 0);
+  b.cgst += Number(inv.cgstTotal) - Number(c.cgstTotal || 0);
+  b.sgst += Number(inv.sgstTotal) - Number(c.sgstTotal || 0);
+  b.igst += Number(inv.igstTotal) - Number(c.igstTotal || 0);
+  b.tax += Number(inv.taxTotal) - Number(c.taxTotal || 0);
+  b.total += Number(inv.grandTotal) - Number(c.grandTotal || 0);
   b.paid += Number(inv.amountPaid);
 }
 
@@ -40,6 +42,29 @@ function finish(b) {
   for (const key of MONEY_KEYS) out[key] = round2(b[key]);
   out.balance = round2(out.total - out.paid);
   return out;
+}
+
+// Credit notes of these invoices, added up per invoice → { invoiceId: { subtotal, cgstTotal, ... grandTotal } }
+async function creditsOf(workspaceId, invoiceIds) {
+  const map = {};
+  if (invoiceIds.length === 0) return map;
+
+  const rows = await CreditNote.findAll({
+    where: { workspaceId, invoiceId: invoiceIds },
+    attributes: ['id', 'invoiceId', 'subtotal', 'cgstTotal', 'sgstTotal', 'igstTotal', 'taxTotal', 'grandTotal'],
+    raw: true,
+  });
+  for (const r of rows) {
+    if (!map[r.invoiceId]) map[r.invoiceId] = { subtotal: 0, cgstTotal: 0, sgstTotal: 0, igstTotal: 0, taxTotal: 0, grandTotal: 0 };
+    const m = map[r.invoiceId];
+    m.subtotal += Number(r.subtotal);
+    m.cgstTotal += Number(r.cgstTotal);
+    m.sgstTotal += Number(r.sgstTotal);
+    m.igstTotal += Number(r.igstTotal);
+    m.taxTotal += Number(r.taxTotal);
+    m.grandTotal += Number(r.grandTotal);
+  }
+  return { map, noteIds: rows.map((r) => r.id) };
 }
 
 // ---------- GET /w/:slug/reports?from=2026-12-01&to=2026-12-31&branchId=2 ----------
@@ -68,6 +93,10 @@ async function getReports(req, res) {
     raw: true,
   });
 
+  // Credit notes of those invoices (taken off the invoice they belong to)
+  const credits = await creditsOf(workspaceId, invoices.map((i) => i.id));
+  const creditMap = credits.map || {};
+
   // ----- 1. Branch-wise + company total -----
   const branches = await Branch.findAll({ where: { workspaceId }, attributes: ['id', 'name', 'code', 'isActive'], raw: true });
   const branchMap = new Map();
@@ -88,8 +117,8 @@ async function getReports(req, res) {
         ...bucket(),
       });
     }
-    addInvoice(branchMap.get(key), inv);
-    addInvoice(totals, inv);
+    addInvoice(branchMap.get(key), inv, creditMap[inv.id]);
+    addInvoice(totals, inv, creditMap[inv.id]);
   }
   const byBranch = [...branchMap.values()].map(finish).sort((a, b) => b.total - a.total);
 
@@ -99,27 +128,37 @@ async function getReports(req, res) {
     if (!customerMap.has(inv.customerId)) {
       customerMap.set(inv.customerId, { customerId: inv.customerId, name: inv.customerName, ...bucket() });
     }
-    addInvoice(customerMap.get(inv.customerId), inv);
+    addInvoice(customerMap.get(inv.customerId), inv, creditMap[inv.id]);
   }
   const byCustomer = [...customerMap.values()].map(finish).sort((a, b) => b.total - a.total).slice(0, 50);
 
-  // ----- 3. GST summary by rate (from the invoice lines) -----
+  // ----- 3. GST summary by rate (invoice lines minus credit note lines) -----
   const rateMap = new Map();
+  function addToRate(l, sign) {
+    const rate = Number(l.taxRate);
+    if (!rateMap.has(rate)) rateMap.set(rate, { rate, taxable: 0, cgst: 0, sgst: 0, igst: 0 });
+    const r = rateMap.get(rate);
+    r.taxable += sign * Number(l.taxableAmount);
+    r.cgst += sign * Number(l.cgst);
+    r.sgst += sign * Number(l.sgst);
+    r.igst += sign * Number(l.igst);
+  }
+
   if (invoices.length > 0) {
     const lines = await InvoiceItem.findAll({
       where: { invoiceId: invoices.map((i) => i.id) },
       attributes: ['taxRate', 'taxableAmount', 'cgst', 'sgst', 'igst'],
       raw: true,
     });
-    for (const l of lines) {
-      const rate = Number(l.taxRate);
-      if (!rateMap.has(rate)) rateMap.set(rate, { rate, taxable: 0, cgst: 0, sgst: 0, igst: 0 });
-      const r = rateMap.get(rate);
-      r.taxable += Number(l.taxableAmount);
-      r.cgst += Number(l.cgst);
-      r.sgst += Number(l.sgst);
-      r.igst += Number(l.igst);
-    }
+    for (const l of lines) addToRate(l, 1);
+  }
+  if (credits.noteIds && credits.noteIds.length > 0) {
+    const creditLines = await CreditNoteItem.findAll({
+      where: { creditNoteId: credits.noteIds },
+      attributes: ['taxRate', 'taxableAmount', 'cgst', 'sgst', 'igst'],
+      raw: true,
+    });
+    for (const l of creditLines) addToRate(l, -1);
   }
   const byRate = [...rateMap.values()]
     .map((r) => ({
@@ -135,15 +174,19 @@ async function getReports(req, res) {
   // ----- 4. Outstanding (all unpaid invoices, any date) -----
   const open = await Invoice.findAll({
     where: { workspaceId, ...scope, status: OPEN },
-    attributes: ['customerId', 'customerName', 'dueDate', 'grandTotal', 'amountPaid'],
+    attributes: ['id', 'customerId', 'customerName', 'dueDate', 'grandTotal', 'amountPaid'],
     raw: true,
   });
+  const openCredits = (await creditsOf(workspaceId, open.map((i) => i.id))).map || {};
+
   const todayStr = localDate(now);
   const owe = new Map();
   let oweTotal = 0;
   let oweOverdue = 0;
   for (const inv of open) {
-    const balance = Number(inv.grandTotal) - Number(inv.amountPaid);
+    const credit = openCredits[inv.id] ? openCredits[inv.id].grandTotal : 0;
+    const balance = Number(inv.grandTotal) - credit - Number(inv.amountPaid);
+    if (balance <= 0.005) continue; // fully credited / nothing owed
     const late = inv.dueDate && inv.dueDate < todayStr;
     if (!owe.has(inv.customerId)) {
       owe.set(inv.customerId, { customerId: inv.customerId, name: inv.customerName, invoices: 0, balance: 0, overdue: 0 });
