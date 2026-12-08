@@ -148,6 +148,101 @@ async function createPayment(req, res) {
   }
 }
 
+// ---------- POST /w/:slug/payments/customer ----------
+// ONE payment from a customer, shared over their unpaid invoices (oldest invoice first).
+// body: { customerId, amount, paymentDate, mode, reference, notes }
+// It saves one receipt per invoice it pays, all with the same reference, in one transaction.
+async function receiveFromCustomer(req, res) {
+  const b = req.body || {};
+  const customerId = Number(b.customerId);
+  const amount = round2(Number(b.amount));
+  const paymentDate = clean(b.paymentDate);
+  const mode = clean(b.mode) || 'cash';
+  const reference = clean(b.reference).slice(0, 100);
+  const notes = clean(b.notes).slice(0, 255);
+
+  if (!customerId) return res.status(400).json({ success: false, message: 'Customer is required' });
+  if (!(amount > 0)) return res.status(400).json({ success: false, message: 'Amount must be more than 0' });
+  if (!DATE_REGEX.test(paymentDate)) return res.status(400).json({ success: false, message: 'Payment date is required' });
+
+  await ensureDefaults(req.workspace);
+  await ensureOptionDefaults(req.workspace);
+
+  const modeOk = await Option.findOne({
+    where: { workspaceId: req.workspace.id, kind: 'payment_mode', value: mode, isActive: true },
+  });
+  if (!modeOk) return res.status(400).json({ success: false, message: 'Payment mode is not valid' });
+
+  try {
+    const made = await sequelize.transaction(async (t) => {
+      // The customer's unpaid invoices of THIS company (branch staff: only their branch), oldest first
+      const where = { workspaceId: req.workspace.id, customerId, status: ['issued', 'partially_paid'] };
+      if (req.member.branchId) where.branchId = req.member.branchId;
+
+      const invoices = await Invoice.findAll({
+        where,
+        order: [['invoiceDate', 'ASC'], ['id', 'ASC']],
+        transaction: t,
+        lock: t.LOCK.UPDATE,
+      });
+
+      // What each invoice still needs (a payment cannot be dated before the invoice)
+      const open = [];
+      let totalDue = 0;
+      for (const inv of invoices) {
+        const credit = await creditOf(inv.id, t);
+        const balance = round2(Number(inv.grandTotal) - credit - Number(inv.amountPaid));
+        if (balance > 0.005 && paymentDate >= inv.invoiceDate) {
+          open.push({ inv, credit, balance });
+          totalDue = round2(totalDue + balance);
+        }
+      }
+      if (open.length === 0) throw fail('This customer has no unpaid invoices for that payment date');
+      if (amount > totalDue) throw fail(`Amount is more than the customer owes (₹${totalDue.toFixed(2)})`);
+
+      // Pay the oldest invoice first, then the next ...
+      let left = amount;
+      const done = [];
+      for (const row of open) {
+        if (left <= 0.005) break;
+        const part = round2(Math.min(left, row.balance));
+
+        const number = await takeNextNumber(req.workspace.id, 'payment', t);
+        const payment = await Payment.create({
+          workspaceId: req.workspace.id,
+          number,
+          invoiceId: row.inv.id,
+          customerId,
+          paymentDate,
+          amount: part,
+          mode,
+          reference: reference || null,
+          notes: notes || null,
+          createdBy: req.user.id,
+        }, { transaction: t });
+
+        const newPaid = round2(Number(row.inv.amountPaid) + part);
+        await row.inv.update({ amountPaid: newPaid, status: statusFor(row.inv, newPaid, row.credit) }, { transaction: t });
+
+        left = round2(left - part);
+        done.push({ id: payment.id, number: payment.number, amount: part, invoiceNumber: row.inv.number });
+      }
+      return done;
+    });
+
+    for (const p of made) {
+      await logAudit(req, 'payment.created', 'payment', p.id, p.number, `Amount ${p.amount} for ${p.invoiceNumber} (split payment, ${mode})`);
+    }
+    res.status(201).json({
+      success: true,
+      message: `₹${amount.toFixed(2)} received and shared over ${made.length} invoice(s)`,
+      data: made,
+    });
+  } catch (err) {
+    return handleError(err, res);
+  }
+}
+
 // ---------- DELETE /w/:slug/payments/:id  (undo a wrong entry) ----------
 async function deletePayment(req, res) {
   try {
@@ -177,4 +272,4 @@ async function deletePayment(req, res) {
   }
 }
 
-module.exports = { listPayments, createPayment, deletePayment };
+module.exports = { listPayments, createPayment, receiveFromCustomer, deletePayment };

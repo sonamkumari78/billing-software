@@ -146,6 +146,7 @@ router.get('/invoices/:id/creditable', checkPermission('invoices', 'view'), cred
 // Payments
 router.get('/payments', checkPermission('payments', 'view'), payments.listPayments);
 router.post('/payments', checkPermission('payments', 'create'), payments.createPayment);
+router.post('/payments/customer', checkPermission('payments', 'create'), payments.receiveFromCustomer);
 router.delete('/payments/:id', checkPermission('payments', 'delete'), payments.deletePayment);
 
 // Dashboard

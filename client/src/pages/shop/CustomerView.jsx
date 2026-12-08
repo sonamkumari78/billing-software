@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Wallet } from 'lucide-react';
 import api from '../../api/axios';
+import { useShop } from '../../context/ShopContext';
+import ReceivePaymentModal from '../../components/ReceivePaymentModal';
 import { inr, formatDate, invoiceStatus, modeLabel } from '../../utils/format';
 
 // One customer: details + totals + their invoices, payments and credit notes
@@ -11,12 +13,16 @@ export default function CustomerView() {
 
   const [data, setData] = useState(null); // { customer, stats, invoices, payments, creditNotes }
   const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  const [showReceive, setShowReceive] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0); // change it to load the page again
+  const { can } = useShop();
 
   useEffect(() => {
     api.get(`/w/${slug}/customers/${id}`)
       .then((res) => setData(res.data.data))
       .catch((err) => setError(err.response?.data?.message || 'Cannot load customer'));
-  }, [slug, id]);
+  }, [slug, id, reloadKey]);
 
   if (!data) return <p className={error ? 'error' : 'muted'}>{error || 'Loading...'}</p>;
 
@@ -27,7 +33,14 @@ export default function CustomerView() {
     <div>
       <div className="topbar">
         <Link to={`/w/${slug}/customers`} className="link back-link"><ArrowLeft size={16} /> Back to customers</Link>
+        <div>
+          {can('payments', 'create') && stats.outstanding > 0 && (
+            <button onClick={() => setShowReceive(true)}><Wallet size={16} /> Receive payment</button>
+          )}
+        </div>
       </div>
+
+      {message && <div className="success" style={{ marginBottom: 16 }}>{message}</div>}
 
       {/* ===== Details ===== */}
       <div className="card" style={{ marginBottom: 20 }}>
@@ -162,6 +175,16 @@ export default function CustomerView() {
           </tbody>
         </table>
       </div>
+
+      {showReceive && (
+        <ReceivePaymentModal
+          slug={slug}
+          customer={c}
+          invoices={invoices}
+          onClose={() => setShowReceive(false)}
+          onSaved={(msg) => { setShowReceive(false); setMessage(msg); setReloadKey((k) => k + 1); }}
+        />
+      )}
     </div>
   );
 }
