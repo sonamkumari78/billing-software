@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { Building2, Receipt, Users, Clock } from 'lucide-react';
+import { Building2, Receipt, Users, Clock, Wallet } from 'lucide-react';
 import api from '../../api/axios';
 import { useShop } from '../../context/ShopContext';
-import { inr } from '../../utils/format';
+import { inr, formatDate } from '../../utils/format';
 
 function ymd(d) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -102,6 +102,9 @@ export default function Reports() {
             </button>
             <button className={tab === 'owed' ? 'tab active' : 'tab'} onClick={() => setTab('owed')}>
               <Clock size={16} /> Outstanding
+            </button>
+            <button className={tab === 'payments' ? 'tab active' : 'tab'} onClick={() => setTab('payments')}>
+              <Wallet size={16} /> Payments
             </button>
           </div>
 
@@ -220,12 +223,12 @@ export default function Reports() {
             </div>
           )}
 
-          {/* ===== Outstanding ===== */}
+          {/* ===== Outstanding + ageing ===== */}
           {tab === 'owed' && (
             <div className="card">
               <p className="muted small-text" style={{ marginBottom: 12 }}>
-                All unpaid invoices (any date). Total <b>{inr(data.outstandingTotal)}</b>, of which
-                overdue <b>{inr(data.outstandingOverdue)}</b>.
+                All unpaid invoices (any date), after credit notes. Total <b>{inr(data.outstandingTotal)}</b>, of which
+                overdue <b>{inr(data.outstandingOverdue)}</b>. Ageing = days past the due date.
               </p>
               {data.outstanding.length === 0 ? (
                 <p className="empty">Nobody owes you money 🎉</p>
@@ -235,8 +238,12 @@ export default function Reports() {
                     <tr>
                       <th>Customer</th>
                       <th className="right">Unpaid invoices</th>
+                      <th className="right">Not due</th>
+                      <th className="right">1-30 days</th>
+                      <th className="right">31-60 days</th>
+                      <th className="right">61-90 days</th>
+                      <th className="right">90+ days</th>
                       <th className="right">Balance</th>
-                      <th className="right">Overdue</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -244,12 +251,97 @@ export default function Reports() {
                       <tr key={o.customerId}>
                         <td><b>{o.name}</b></td>
                         <td className="right">{o.invoices}</td>
+                        <td className="right">{o.current > 0 ? inr(o.current) : '-'}</td>
+                        <td className="right">{o.d30 > 0 ? inr(o.d30) : '-'}</td>
+                        <td className="right">{o.d60 > 0 ? inr(o.d60) : '-'}</td>
+                        <td className="right">{o.d90 > 0 ? inr(o.d90) : '-'}</td>
+                        <td className="right">{o.d90plus > 0 ? <span className="badge overdue">{inr(o.d90plus)}</span> : '-'}</td>
                         <td className="right"><b>{inr(o.balance)}</b></td>
-                        <td className="right">{o.overdue > 0 ? <span className="badge overdue">{inr(o.overdue)}</span> : '-'}</td>
                       </tr>
                     ))}
+                    <tr>
+                      <td><b>Total</b></td>
+                      <td className="right"><b>{data.outstanding.reduce((s, o) => s + o.invoices, 0)}</b></td>
+                      <td className="right"><b>{inr(data.ageing.current)}</b></td>
+                      <td className="right"><b>{inr(data.ageing.d30)}</b></td>
+                      <td className="right"><b>{inr(data.ageing.d60)}</b></td>
+                      <td className="right"><b>{inr(data.ageing.d90)}</b></td>
+                      <td className="right"><b>{inr(data.ageing.d90plus)}</b></td>
+                      <td className="right"><b>{inr(data.outstandingTotal)}</b></td>
+                    </tr>
                   </tbody>
                 </table>
+              )}
+            </div>
+          )}
+
+          {/* ===== Payments received ===== */}
+          {tab === 'payments' && (
+            <div className="card">
+              <p className="muted small-text" style={{ marginBottom: 12 }}>
+                Payments received from <b>{from}</b> to <b>{to}</b>: <b>{inr(data.payments.total)}</b> in {data.payments.count} payment(s).
+              </p>
+
+              {data.payments.count === 0 ? (
+                <p className="empty">No payments in this period</p>
+              ) : (
+                <>
+                  <h3 style={{ marginTop: 0 }}>By payment mode</h3>
+                  <table style={{ marginBottom: 24 }}>
+                    <thead>
+                      <tr>
+                        <th>Mode</th>
+                        <th className="right">Payments</th>
+                        <th className="right">Amount</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.payments.byMode.map((m) => (
+                        <tr key={m.mode}>
+                          <td><b>{m.label}</b></td>
+                          <td className="right">{m.count}</td>
+                          <td className="right"><b>{inr(m.amount)}</b></td>
+                        </tr>
+                      ))}
+                      <tr>
+                        <td><b>Total</b></td>
+                        <td className="right"><b>{data.payments.count}</b></td>
+                        <td className="right"><b>{inr(data.payments.total)}</b></td>
+                      </tr>
+                    </tbody>
+                  </table>
+
+                  <h3>All payments</h3>
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Date</th>
+                        <th>Receipt #</th>
+                        <th>Invoice #</th>
+                        <th>Customer</th>
+                        <th>Mode</th>
+                        <th className="right">Amount</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.payments.list.map((p) => (
+                        <tr key={p.id}>
+                          <td>{formatDate(p.paymentDate)}</td>
+                          <td><b>{p.number}</b></td>
+                          <td>{p.invoiceNumber}</td>
+                          <td>{p.customerName}</td>
+                          <td>{p.modeLabel}</td>
+                          <td className="right">{inr(p.amount)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {data.payments.count > data.payments.list.length && (
+                    <p className="muted small-text" style={{ marginTop: 8 }}>
+                      Showing the latest {data.payments.list.length} payments. The totals above include all of them.
+                    </p>
+                  )}
+                </>
               )}
             </div>
           )}
