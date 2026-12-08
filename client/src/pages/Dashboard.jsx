@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, Link } from 'react-router-dom';
 import { TrendingUp, Wallet, Clock, AlertTriangle, Plus } from 'lucide-react';
 import api from '../api/axios';
 import { useShop } from '../context/ShopContext';
@@ -80,6 +80,8 @@ export default function Dashboard() {
   const monthly = data.monthly || [];
   const max = niceMax(Math.max(0, ...monthly.map((m) => m.total)));
   const hasSales = monthly.some((m) => m.total > 0);
+  const topCustomers = data.topCustomers || [];
+  const topItems = data.topItems || [];
 
   return (
     <div>
@@ -194,10 +196,61 @@ export default function Dashboard() {
               </div>
             </div>
             <div className="chart-x">
-              {monthly.map((m) => <span key={m.title}>{m.label}</span>)}
+              {monthly.map((m) => <span key={m.label}>{m.label}</span>)}
             </div>
           </>
         )}
+      </div>
+
+      {/* ===== Top 5 customers and items (last 6 months) ===== */}
+      <div className="dash-lists" style={{ marginBottom: 24 }}>
+        <div className="card">
+          <h3 className="card-title">Top 5 customers</h3>
+          <p className="muted small-text" style={{ marginBottom: 8 }}>Last 6 months, after credit notes</p>
+          {topCustomers.length === 0 ? (
+            <p className="empty">No sales yet</p>
+          ) : (
+            <table>
+              <thead>
+                <tr><th>#</th><th>Customer</th><th className="right">Invoices</th><th className="right">Sales</th></tr>
+              </thead>
+              <tbody>
+                {topCustomers.map((c, i) => (
+                  <tr key={c.customerId}>
+                    <td>{i + 1}</td>
+                    <td><Link className="link" to={`/w/${slug}/customers/${c.customerId}`}><b>{c.name}</b></Link></td>
+                    <td className="right">{c.invoices}</td>
+                    <td className="right"><b>{inr(c.total)}</b></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+
+        <div className="card">
+          <h3 className="card-title">Top 5 items</h3>
+          <p className="muted small-text" style={{ marginBottom: 8 }}>Last 6 months, amount before GST</p>
+          {topItems.length === 0 ? (
+            <p className="empty">No sales yet</p>
+          ) : (
+            <table>
+              <thead>
+                <tr><th>#</th><th>Item</th><th className="right">Qty sold</th><th className="right">Sales</th></tr>
+              </thead>
+              <tbody>
+                {topItems.map((it, i) => (
+                  <tr key={`${it.name}-${i}`}>
+                    <td>{i + 1}</td>
+                    <td><b>{it.name}</b></td>
+                    <td className="right">{it.quantity} {it.unit || ''}</td>
+                    <td className="right"><b>{inr(it.total)}</b></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
       </div>
 
       {/* ===== Lists ===== */}

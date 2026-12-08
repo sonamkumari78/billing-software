@@ -1,5 +1,5 @@
 const { Op } = require('sequelize');
-const { Invoice, Payment, Customer, CreditNote } = require('../models');
+const { Invoice, InvoiceItem, Payment, Customer, CreditNote } = require('../models');
 const { branchFilter } = require('../utils/branchScope');
 
 // Today's date as "2026-12-04"
@@ -103,7 +103,7 @@ async function getDashboard(req, res) {
     // Every sale of the last 6 months (we add them up below, after taking credit notes off)
     Invoice.findAll({
       where: { workspaceId, ...scope, status: BILLED, invoiceDate: { [Op.gte]: sixMonthsAgo } },
-      attributes: ['id', 'invoiceDate', 'grandTotal'],
+      attributes: ['id', 'invoiceDate', 'grandTotal', 'customerId', 'customerName'],
       raw: true,
     }),
   ]);
@@ -132,15 +132,47 @@ async function getDashboard(req, res) {
   const late = owed(overdueRows);
 
   // Sales per month = invoices - credit notes (months with no sales = 0)
+  // Also: sales per customer (for the Top 5 customers list)
   const perMonth = {};
+  const perCustomer = {};
   let salesMonth = 0;
   for (const r of soldRows) {
     const net = Number(r.grandTotal) - (credit[r.id] || 0);
     const ym = String(r.invoiceDate).slice(0, 7); // "2026-12"
     perMonth[ym] = (perMonth[ym] || 0) + net;
     if (r.invoiceDate >= monthStart && r.invoiceDate < nextMonthStart) salesMonth += net;
+
+    if (!perCustomer[r.customerId]) {
+      perCustomer[r.customerId] = { customerId: r.customerId, name: r.customerName, invoices: 0, total: 0 };
+    }
+    perCustomer[r.customerId].invoices += 1;
+    perCustomer[r.customerId].total += net;
   }
   const monthly = months.map((m) => ({ label: m.label, title: m.title, total: money(perMonth[m.key]) }));
+
+  // Top 5 customers
+  const topCustomers = Object.values(perCustomer)
+    .sort((a, b) => b.total - a.total)
+    .slice(0, 5)
+    .map((c) => ({ ...c, total: money(c.total) }));
+
+  // Top 5 items = the lines of those same invoices, added up per item
+  const lineRows = soldRows.length === 0 ? [] : await InvoiceItem.findAll({
+    where: { invoiceId: soldRows.map((r) => r.id) },
+    attributes: ['itemId', 'description', 'unit', 'quantity', 'taxableAmount'],
+    raw: true,
+  });
+  const perItem = {};
+  for (const l of lineRows) {
+    const key = l.itemId ? `i${l.itemId}` : `d${l.description}`; // saved item, or typed description
+    if (!perItem[key]) perItem[key] = { name: l.description, unit: l.unit, quantity: 0, total: 0 };
+    perItem[key].quantity += Number(l.quantity);
+    perItem[key].total += Number(l.taxableAmount);
+  }
+  const topItems = Object.values(perItem)
+    .sort((a, b) => b.total - a.total)
+    .slice(0, 5)
+    .map((i) => ({ ...i, quantity: Math.round(i.quantity * 1000) / 1000, total: money(i.total) }));
 
   res.json({
     success: true,
@@ -156,6 +188,8 @@ async function getDashboard(req, res) {
       draftCount,
       customerCount,
       monthly,
+      topCustomers,
+      topItems,
       recentInvoices,
       overdueInvoices,
     },
