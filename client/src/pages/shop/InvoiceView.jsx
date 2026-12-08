@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { ArrowLeft, Printer, Pencil, Send, Ban, Trash2, Wallet, Download, FileMinus } from 'lucide-react';
+import { ArrowLeft, Printer, Pencil, Send, Ban, Trash2, Wallet, Download, FileMinus, Mail } from 'lucide-react';
 import api from '../../api/axios';
 import { useShop } from '../../context/ShopContext';
 import PaymentModal from '../../components/PaymentModal';
@@ -66,6 +66,24 @@ export default function InvoiceView() {
       load();
     } catch (err) {
       setError(err.response?.data?.message || 'Action failed');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Email the invoice to the customer (the customer's email is used)
+  async function emailInvoice() {
+    const to = window.prompt("Send this invoice to which email?
+Leave it empty to use the customer's own email.", '');
+    if (to === null) return;
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      const res = await api.post(`/w/${slug}/invoices/${id}/email`, { to: to.trim() });
+      setMessage(res.data.message);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not send the email');
     } finally {
       setBusy(false);
     }
@@ -147,6 +165,9 @@ export default function InvoiceView() {
           <button disabled={pdfBusy} onClick={downloadPdf}>
             <Download size={16} /> {pdfBusy ? 'Preparing...' : 'Download PDF'}
           </button>
+          {['issued', 'partially_paid', 'paid'].includes(inv.status) && (
+            <button className="secondary" disabled={busy} onClick={emailInvoice}><Mail size={16} /> Email</button>
+          )}
           <button className="secondary" onClick={() => window.print()}><Printer size={16} /> Print</button>
         </div>
       </div>

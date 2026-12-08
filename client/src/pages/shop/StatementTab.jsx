@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import api from '../../api/axios';
-import { Download } from 'lucide-react';
+import { Download, Printer } from 'lucide-react';
 import { inr, formatDate } from '../../utils/format';
 import { downloadCsv } from '../../utils/csv';
 
@@ -79,7 +79,8 @@ export default function StatementTab({ slug, from, to }) {
             </div>
           </div>
 
-          <div style={{ marginBottom: 12 }}>
+          <div className="no-print" style={{ marginBottom: 12 }}>
+            <button className="small secondary" onClick={() => window.print()}><Printer size={14} /> Print / Save as PDF</button>{' '}
             <button className="small secondary" onClick={() => downloadCsv(
               `statement-${data.customer.name}-${data.from}-to-${data.to}.csv`,
               ['Date', 'Type', 'Number', 'Details', 'Billed', 'Paid / credit', 'Balance'],

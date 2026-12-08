@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { Building2, Receipt, Users, Clock, Wallet, FileText, Download, Package, Briefcase } from 'lucide-react';
+import { Building2, Receipt, Users, Clock, Wallet, FileText, Download, Package, Briefcase, Printer } from 'lucide-react';
 import api from '../../api/axios';
 import { useShop } from '../../context/ShopContext';
 import { inr, formatDate } from '../../utils/format';
@@ -81,7 +81,7 @@ export default function Reports() {
       </p>
 
       {/* Date range */}
-      <div className="inline-form" style={{ marginTop: 12 }}>
+      <div className="inline-form no-print" style={{ marginTop: 12 }}>
         <input type="date" value={from} max={to} style={{ maxWidth: 170, flex: 'none' }}
           onChange={(e) => e.target.value && setRange([e.target.value, to])} />
         <input type="date" value={to} min={from} style={{ maxWidth: 170, flex: 'none' }}
@@ -120,7 +120,7 @@ export default function Reports() {
             </div>
           </div>
 
-          <div className="tabs">
+          <div className="tabs no-print">
             <button className={tab === 'branch' ? 'tab active' : 'tab'} onClick={() => setTab('branch')}>
               <Building2 size={16} /> Branch-wise
             </button>
@@ -148,8 +148,10 @@ export default function Reports() {
           </div>
 
           {tab !== 'statement' && (
-            <div style={{ marginBottom: 12 }}>
+            <div className="no-print" style={{ marginBottom: 12 }}>
               <button className="small secondary" onClick={exportCurrent}><Download size={14} /> Export to Excel (CSV)</button>
+              {' '}
+              <button className="small secondary" onClick={() => window.print()}><Printer size={14} /> Print / Save as PDF</button>
             </div>
           )}
 

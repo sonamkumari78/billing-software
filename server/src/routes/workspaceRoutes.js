@@ -17,6 +17,7 @@ const reports = require('../controllers/reportController');
 const statement = require('../controllers/statementController');
 const portal = require('../controllers/portalController');
 const audit = require('../controllers/auditController');
+const invoiceEmail = require('../controllers/invoiceEmailController');
 
 
 const { BusinessProfile, TaxRate, Branch } = require('../models');
@@ -124,6 +125,7 @@ router.get('/invoices/:id', checkPermission('invoices', 'view'), invoices.getInv
 router.post('/invoices', checkPermission('invoices', 'create'), invoices.createInvoice);
 router.put('/invoices/:id', checkPermission('invoices', 'edit'), invoices.updateInvoice);
 router.post('/invoices/:id/issue', checkPermission('invoices', 'create'), invoices.issueInvoice);
+router.post('/invoices/:id/email', checkPermission('invoices', 'view'), invoiceEmail.emailInvoice);
 router.post('/invoices/:id/cancel', checkPermission('invoices', 'delete'), invoices.cancelInvoice);
 router.delete('/invoices/:id', checkPermission('invoices', 'delete'), invoices.deleteInvoice);
 

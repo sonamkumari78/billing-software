@@ -1,5 +1,6 @@
 const bcrypt = require('bcryptjs');
 const { User, Role, WorkspaceMember, Branch } = require('../models');
+const { sendMail } = require('../services/mailer');
 
 // Count active admins in this shop (to never leave a shop without an admin)
 async function countActiveAdmins(workspaceId) {
@@ -92,7 +93,28 @@ async function addUser(req, res) {
     workspaceId: req.workspace.id, userId: user.id, roleId: role.id, branchId,
   });
 
-  res.status(201).json({ success: true, message: 'User added', data: { memberId: member.id } });
+  // Invitation email with the company's own login link (a failed email never blocks adding the user)
+  let emailed = false;
+  try {
+    const origin = req.get('origin') || process.env.CLIENT_URL || '';
+    const link = `${origin}/login/${req.workspace.slug}`;
+    // Wait at most 8 seconds for the email server, so adding a user is never slow
+    await Promise.race([sendMail({
+      to: user.email,
+      subject: `You were added to ${req.workspace.name}`,
+      text: `Hello ${user.name},\n\nYou were added to ${req.workspace.name} as ${role.name}.\nLog in here: ${link}\n`,
+      html: `<p>Hello ${user.name},</p><p>You were added to <b>${req.workspace.name}</b> as <b>${role.name}</b>.</p><p><a href="${link}">Log in here</a></p><p>Use the email this message was sent to and the password you were given by your admin.</p>`,
+    }), new Promise((_, reject) => setTimeout(() => reject(new Error('Email timed out')), 8000))]);
+    emailed = true;
+  } catch (err) {
+    console.error('Invitation email failed:', err.message);
+  }
+
+  res.status(201).json({
+    success: true,
+    message: emailed ? `User added. An invitation email was sent to ${user.email}.` : 'User added',
+    data: { memberId: member.id },
+  });
 }
 
 // PUT /w/:slug/users/:memberId   body: { roleId } and/or { status } and/or { branchId }
