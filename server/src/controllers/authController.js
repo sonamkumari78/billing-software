@@ -70,6 +70,33 @@ async function me(req, res) {
   });
 }
 
+// PUT /api/v1/auth/change-password   body: { oldPassword, newPassword }   (must be logged in)
+async function changePassword(req, res) {
+  const { oldPassword, newPassword } = req.body || {};
+
+  if (!oldPassword || !newPassword) {
+    return res.status(400).json({ success: false, message: 'Current password and new password are required' });
+  }
+  if (newPassword.length < 8 || !/[A-Za-z]/.test(newPassword) || !/[0-9]/.test(newPassword)) {
+    return res.status(400).json({ success: false, message: 'New password must be at least 8 characters with letters and numbers' });
+  }
+
+  // req.user comes from the login token (auth middleware)
+  const ok = await bcrypt.compare(oldPassword, req.user.passwordHash);
+  if (!ok) {
+    // 400 (not 401), so the app does not think the login has expired
+    return res.status(400).json({ success: false, message: 'Current password is wrong' });
+  }
+  if (oldPassword === newPassword) {
+    return res.status(400).json({ success: false, message: 'New password must be different from the current one' });
+  }
+
+  req.user.passwordHash = await bcrypt.hash(newPassword, 10);
+  await req.user.save();
+
+  res.json({ success: true, message: 'Password changed' });
+}
+
 
 
 // POST /api/v1/auth/forgot-password   body: { email }
@@ -152,4 +179,4 @@ async function resetPassword(req, res) {
   res.json({ success: true, message: 'Password reset successful. Please log in.' });
 }
 
-module.exports = { login, me, forgotPassword, resetPassword };
+module.exports = { login, me, changePassword, forgotPassword, resetPassword };

@@ -9,6 +9,7 @@ import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
 import { ShopContext } from '../context/ShopContext';
 import { applyTheme, resetTheme } from '../utils/theme';
+import ChangePasswordModal from './ChangePasswordModal';
 
 // Sidebar menu: each item is shown only if the role can "view" its area
 const MENU = [
@@ -34,6 +35,7 @@ export default function ShopLayout() {
 
   const [shop, setShop] = useState(null); // { workspace, role }
   const [error, setError] = useState('');
+  const [showPassword, setShowPassword] = useState(false); // "Change password" popup
 
   // Branches: the list, the branch I am locked to (staff), and the branch chosen in the switcher
   const [branches, setBranches] = useState([]);
@@ -231,6 +233,9 @@ export default function ShopLayout() {
               </div>
             </div>
 
+            <button className="secondary" onClick={() => setShowPassword(true)} style={{ marginBottom: 8 }}>
+              <KeyRound size={16} /> Change password
+            </button>
             <button className="secondary" onClick={handleLogout}>
               <LogOut size={16} /> Logout
             </button>
@@ -240,6 +245,8 @@ export default function ShopLayout() {
         {/* ---------- RIGHT SIDE: the selected page (or Access denied) ---------- */}
         <main className="shop-main">{content}</main>
       </div>
+
+      {showPassword && <ChangePasswordModal onClose={() => setShowPassword(false)} />}
     </ShopContext.Provider>
   );
 }
